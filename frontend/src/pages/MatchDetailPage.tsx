@@ -1,0 +1,320 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  Clock,
+  ExternalLink,
+  MapPin,
+  ShieldCheck,
+  Star,
+  Tv,
+  Youtube,
+} from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { api, MatchEventItem, MatchEventType, MatchItem } from '../api/client';
+import { formatKickoff, TeamBadge } from '../components/MatchCard';
+import { useAuth } from '../context/AuthContext';
+import { useLive } from '../context/LiveContext';
+
+const EVENT_META: Record<
+  MatchEventType,
+  { icon: string; label: string; tone: string }
+> = {
+  GOL: {
+    icon: '⚽',
+    label: '¡GOL!',
+    tone: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+  },
+  TARJETA_ROJA: {
+    icon: '🟥',
+    label: 'Tarjeta Roja',
+    tone: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
+  },
+  INICIO: {
+    icon: '🟢',
+    label: 'Inicio del partido',
+    tone: 'border-sky-500/30 bg-sky-500/10 text-sky-300',
+  },
+  MEDIO_TIEMPO: {
+    icon: '⏸️',
+    label: 'Medio Tiempo',
+    tone: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
+  },
+  FINAL: {
+    icon: '🏁',
+    label: 'Final del partido',
+    tone: 'border-slate-500/40 bg-slate-500/15 text-slate-200',
+  },
+};
+
+export function MatchDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { user, followedMatchIds, toggleFollowMatch } = useAuth();
+  const { liveVersion } = useLive();
+
+  const [match, setMatch] = useState<MatchItem | null>(null);
+  const [events, setEvents] = useState<MatchEventItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    try {
+      const res = await api.getMatchDetail(id);
+      setMatch(res.match);
+      setEvents(res.events);
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo cargar el partido');
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void load();
+  }, [load, liveVersion]);
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-44 animate-pulse rounded-2xl bg-white/5" />
+        <div className="h-28 animate-pulse rounded-2xl bg-white/5" />
+        <div className="h-48 animate-pulse rounded-2xl bg-white/5" />
+      </div>
+    );
+  }
+
+  if (error || !match) {
+    return (
+      <div className="rounded-2xl border border-white/10 bg-[#111827] p-8 text-center">
+        <p className="text-sm text-rose-300">{error || 'Partido no encontrado'}</p>
+        <Link to="/" className="mt-4 inline-flex rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950">
+          Volver a En Vivo
+        </Link>
+      </div>
+    );
+  }
+
+  const isFollowed = followedMatchIds.has(match.id) || match.isFollowed;
+  const isLive = match.status === 'LIVE';
+
+  return (
+    <div className="space-y-4">
+      {/* Barra superior */}
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Volver
+        </button>
+
+        <button
+          type="button"
+          onClick={async () => {
+            if (!user) {
+              navigate('/auth');
+              return;
+            }
+            await toggleFollowMatch(match.id);
+          }}
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+            isFollowed
+              ? 'border-amber-400/60 bg-amber-400/20 text-amber-200'
+              : 'border-white/15 bg-white/5 text-slate-200 hover:border-amber-400/40'
+          }`}
+        >
+          <Star className={`h-4 w-4 ${isFollowed ? 'fill-amber-300 text-amber-300' : ''}`} />
+          {isFollowed ? 'Siguiendo' : 'Seguir este partido'}
+        </button>
+      </div>
+
+      {/* Cabecera de marcador */}
+      <section className="rounded-3xl border border-white/10 bg-gradient-to-b from-[#131c30] to-[#0f172a] p-5 shadow-xl">
+        <div className="flex items-center justify-center gap-2 text-xs font-semibold text-slate-400">
+          <span>{match.league.name}</span>
+          {match.provider === 'SIMULATOR' && (
+            <span className="rounded-md bg-indigo-500/20 px-1.5 py-0.5 text-[10px] text-indigo-300">
+              DEMO
+            </span>
+          )}
+        </div>
+
+        <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+          <div className="flex flex-col items-center text-center gap-2">
+            <TeamBadge
+              name={match.homeTeam.name}
+              shortName={match.homeTeam.shortName}
+              color={match.homeTeam.badgeColor}
+              logoUrl={match.homeTeam.logoUrl}
+            />
+            <span className="text-sm font-bold text-white leading-tight">{match.homeTeam.name}</span>
+          </div>
+
+          <div className="flex flex-col items-center gap-1.5">
+            {match.status === 'SCHEDULED' ? (
+              <div className="font-display text-2xl font-extrabold text-emerald-300">
+                {formatKickoff(match.kickoffAt)}
+              </div>
+            ) : (
+              <div className="font-display flex items-center gap-2 text-4xl font-extrabold text-white tabular-nums">
+                <span>{match.homeScore}</span>
+                <span className="text-2xl text-slate-500">-</span>
+                <span>{match.awayScore}</span>
+              </div>
+            )}
+
+            {isLive && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[11px] font-bold text-rose-300 border border-rose-500/30">
+                <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
+                EN VIVO {match.minute ? `${match.minute}'` : ''}
+              </span>
+            )}
+            {match.status === 'HALFTIME' && (
+              <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
+                MEDIO TIEMPO
+              </span>
+            )}
+            {match.status === 'FINISHED' && (
+              <span className="rounded-full bg-slate-700/70 px-2.5 py-0.5 text-[11px] font-bold text-slate-200">
+                FINAL
+              </span>
+            )}
+            {match.status === 'SCHEDULED' && (
+              <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-slate-300">
+                Por iniciar
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-col items-center text-center gap-2">
+            <TeamBadge
+              name={match.awayTeam.name}
+              shortName={match.awayTeam.shortName}
+              color={match.awayTeam.badgeColor}
+              logoUrl={match.awayTeam.logoUrl}
+            />
+            <span className="text-sm font-bold text-white leading-tight">{match.awayTeam.name}</span>
+          </div>
+        </div>
+
+        {match.venue && (
+          <div className="mt-4 flex items-center justify-center gap-1.5 border-t border-white/5 pt-3 text-xs text-slate-400">
+            <MapPin className="h-3.5 w-3.5 text-emerald-400/80" />
+            <span>{match.venue}</span>
+          </div>
+        )}
+      </section>
+
+      {/* Sección legal: Dónde verlo en Perú */}
+      <section className="rounded-2xl border border-emerald-500/25 bg-[#0e1920] p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
+              <Tv className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-sm font-bold text-white">Dónde verlo en Perú</h2>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                  <ShieldCheck className="h-3 w-3" /> Oficial
+                </span>
+              </div>
+              <p className="mt-1 text-base font-extrabold text-emerald-200">
+                {match.broadcast.channelPe}
+              </p>
+              {match.broadcast.notes && (
+                <p className="mt-0.5 text-[11px] text-slate-400">{match.broadcast.notes}</p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {match.broadcast.officialStreamUrl && (
+          <a
+            href={match.broadcast.officialStreamUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-rose-600/90 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-rose-500"
+          >
+            <Youtube className="h-4 w-4" />
+            {match.broadcast.officialStreamLabel || 'Ver transmisión o resumen oficial'}
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        )}
+      </section>
+
+      {/* Línea de tiempo minuto a minuto */}
+      <section className="rounded-2xl border border-white/10 bg-[#111827] p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+            <Clock className="h-4 w-4 text-emerald-400" />
+            Minuto a minuto
+          </h2>
+          <span className="text-[11px] text-slate-400">{events.length} eventos</span>
+        </div>
+
+        {events.length === 0 ? (
+          <p className="py-6 text-center text-xs text-slate-400">
+            Aún no hay incidencias registradas para este partido.
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {events.map((evt) => {
+              const meta = EVENT_META[evt.type];
+              const teamLabel =
+                evt.teamSide === 'HOME'
+                  ? match.homeTeam.name
+                  : evt.teamSide === 'AWAY'
+                  ? match.awayTeam.name
+                  : null;
+              return (
+                <div
+                  key={evt.id}
+                  className={`flex items-start gap-3 rounded-xl border p-3 ${meta.tone}`}
+                >
+                  <div className="flex flex-col items-center shrink-0 min-w-[38px]">
+                    <span className="text-lg leading-none">{meta.icon}</span>
+                    {evt.minute ? (
+                      <span className="mt-1 text-[11px] font-extrabold tabular-nums">
+                        {evt.minute}'
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold">
+                        {meta.label}
+                        {teamLabel ? ` • ${teamLabel}` : ''}
+                      </span>
+                      {evt.scoreSnapshot && (
+                        <span className="rounded-md bg-black/30 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                          {evt.scoreSnapshot}
+                        </span>
+                      )}
+                    </div>
+                    {evt.playerName && (
+                      <div className="mt-0.5 text-sm font-bold text-white">
+                        {evt.playerName}
+                        {evt.assistName && (
+                          <span className="text-xs font-normal text-slate-300">
+                            {' '}
+                            (asist. {evt.assistName})
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {evt.detail && <div className="mt-0.5 text-xs text-slate-200/80">{evt.detail}</div>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

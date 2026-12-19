@@ -1,0 +1,143 @@
+import { db } from './adapter';
+
+export const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'USER',
+  telegram_chat_id TEXT,
+  telegram_username TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_alert_preferences (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  notify_goal INTEGER NOT NULL DEFAULT 1,
+  notify_kickoff INTEGER NOT NULL DEFAULT 1,
+  notify_red_card INTEGER NOT NULL DEFAULT 1,
+  notify_halftime INTEGER NOT NULL DEFAULT 1,
+  notify_fulltime INTEGER NOT NULL DEFAULT 1,
+  push_enabled INTEGER NOT NULL DEFAULT 1,
+  telegram_enabled INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS telegram_link_tokens (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL,
+  used_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT UNIQUE NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  user_agent TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS leagues (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  region TEXT NOT NULL,
+  country TEXT NOT NULL,
+  logo_url TEXT,
+  espn_slug TEXT NOT NULL,
+  api_football_id INTEGER,
+  default_broadcast_pe TEXT NOT NULL,
+  default_broadcast_notes TEXT,
+  is_active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS teams (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  short_name TEXT NOT NULL,
+  badge_color TEXT,
+  logo_url TEXT,
+  league_id TEXT REFERENCES leagues(id),
+  external_espn_id TEXT,
+  external_api_football_id INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS matches (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  league_id TEXT NOT NULL REFERENCES leagues(id),
+  home_team_id TEXT NOT NULL REFERENCES teams(id),
+  away_team_id TEXT NOT NULL REFERENCES teams(id),
+  status TEXT NOT NULL,
+  minute INTEGER,
+  home_score INTEGER NOT NULL DEFAULT 0,
+  away_score INTEGER NOT NULL DEFAULT 0,
+  kickoff_at TEXT NOT NULL,
+  venue TEXT,
+  broadcast_pe TEXT,
+  official_stream_url TEXT,
+  official_stream_label TEXT,
+  last_synced_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS match_events (
+  id TEXT PRIMARY KEY,
+  match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  event_key TEXT UNIQUE NOT NULL,
+  type TEXT NOT NULL,
+  team_side TEXT,
+  player_name TEXT,
+  assist_name TEXT,
+  minute INTEGER,
+  detail TEXT,
+  score_snapshot TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_favorite_leagues (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  league_id TEXT NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, league_id)
+);
+
+CREATE TABLE IF NOT EXISTS user_favorite_teams (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, team_id)
+);
+
+CREATE TABLE IF NOT EXISTS user_followed_matches (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, match_id)
+);
+
+CREATE TABLE IF NOT EXISTS notifications_log (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  match_id TEXT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  event_id TEXT NOT NULL REFERENCES match_events(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  read_at TEXT,
+  push_sent INTEGER NOT NULL DEFAULT 0,
+  telegram_sent INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  UNIQUE (user_id, event_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_matches_status ON matches(status);
+CREATE INDEX IF NOT EXISTS idx_matches_league ON matches(league_id);
+CREATE INDEX IF NOT EXISTS idx_matches_kickoff ON matches(kickoff_at);
+CREATE INDEX IF NOT EXISTS idx_match_events_match ON match_events(match_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications_log(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_push_subs_user ON push_subscriptions(user_id);
+`;
+
+export async function initSchema(): Promise<void> {
+  await db.exec(SCHEMA_SQL);
+}

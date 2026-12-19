@@ -1,0 +1,90 @@
+import { Router } from 'express';
+import { db } from '../db/adapter';
+
+const router = Router();
+
+router.get('/leagues', async (_req, res) => {
+  const rows = await db.query<{
+    id: string;
+    name: string;
+    region: string;
+    country: string;
+    logo_url: string | null;
+    default_broadcast_pe: string;
+    default_broadcast_notes: string | null;
+  }>(
+    `SELECT id, name, region, country, logo_url, default_broadcast_pe, default_broadcast_notes
+     FROM leagues
+     WHERE is_active = 1
+     ORDER BY
+       CASE region
+         WHEN 'PERU_SUDAMERICA' THEN 1
+         WHEN 'EUROPA' THEN 2
+         ELSE 3
+       END,
+       name ASC`
+  );
+
+  res.json({
+    leagues: rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      region: r.region,
+      country: r.country,
+      logoUrl: r.logo_url,
+      defaultBroadcastPe: r.default_broadcast_pe,
+      defaultBroadcastNotes: r.default_broadcast_notes,
+    })),
+  });
+});
+
+router.get('/teams', async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
+  const leagueId = typeof req.query.leagueId === 'string' ? req.query.leagueId.trim() : '';
+
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+
+  if (leagueId) {
+    params.push(leagueId);
+    conditions.push(`t.league_id = $${params.length}`);
+  }
+  if (q) {
+    params.push(`%${q}%`);
+    conditions.push(`(LOWER(t.name) LIKE $${params.length} OR LOWER(t.short_name) LIKE $${params.length})`);
+  }
+
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const rows = await db.query<{
+    id: string;
+    name: string;
+    short_name: string;
+    badge_color: string | null;
+    logo_url: string | null;
+    league_id: string | null;
+    league_name: string | null;
+    region: string | null;
+  }>(
+    `SELECT t.id, t.name, t.short_name, t.badge_color, t.logo_url, t.league_id, l.name AS league_name, l.region
+     FROM teams t
+     LEFT JOIN leagues l ON l.id = t.league_id
+     ${where}
+     ORDER BY t.name ASC`,
+    params
+  );
+
+  res.json({
+    teams: rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      shortName: r.short_name,
+      badgeColor: r.badge_color || '#10b981',
+      logoUrl: r.logo_url,
+      leagueId: r.league_id,
+      leagueName: r.league_name,
+      region: r.region,
+    })),
+  });
+});
+
+export default router;

@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-golaltoque}
+      POSTGRES_USER: ${POSTGRES_USER:-golaltoque}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-golaltoque}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-golaltoque} -d ${POSTGRES_DB:-golaltoque}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${PORT:-4000}:4000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DATABASE_URL: postgres://${POSTGRES_USER:-golaltoque}:${POSTGRES_PASSWORD:-golaltoque}@db:5432/${POSTGRES_DB:-golaltoque}?sslmode=disable
+      ENABLE_LIVE_PROVIDERS: ${ENABLE_LIVE_PROVIDERS:-true}
+      LIVE_PROVIDER: ${LIVE_PROVIDER:-auto}
+      SEED_DEMO_MATCHES: ${SEED_DEMO_MATCHES:-false}
+
+volumes:
+  pgdata:

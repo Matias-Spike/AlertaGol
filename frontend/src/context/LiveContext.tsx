@@ -1,0 +1,106 @@
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { getStoredToken } from '../api/client';
+import { useAuth } from './AuthContext';
+
+export interface LiveToast {
+  id: string;
+  title: string;
+  body: string;
+  matchId: string;
+  eventType?: string;
+}
+
+interface LiveContextValue {
+  connected: boolean;
+  liveVersion: number;
+  lastUpdatedMatchId: string | null;
+  toast: LiveToast | null;
+  dismissToast: () => void;
+}
+
+const LiveContext = createContext<LiveContextValue>({
+  connected: false,
+  liveVersion: 0,
+  lastUpdatedMatchId: null,
+  toast: null,
+  dismissToast: () => {},
+});
+
+export function LiveProvider({ children }: { children: React.ReactNode }) {
+  const { user, setUnreadCount } = useAuth();
+  const [connected, setConnected] = useState(false);
+  const [liveVersion, setLiveVersion] = useState(0);
+  const [lastUpdatedMatchId, setLastUpdatedMatchId] = useState<string | null>(null);
+  const [toast, setToast] = useState<LiveToast | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const dismissToast = () => setToast(null);
+
+  useEffect(() => {
+    const token = getStoredToken();
+    const url = token ? `/api/stream?token=${encodeURIComponent(token)}` : '/api/stream';
+    const es = new EventSource(url);
+
+    es.addEventListener('connected', () => setConnected(true));
+    es.onerror = () => setConnected(false);
+
+    es.addEventListener('match_updated', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent).data) as { matchId?: string };
+        if (data.matchId) setLastUpdatedMatchId(data.matchId);
+      } catch {
+        // ignore
+      }
+      setLiveVersion((v) => v + 1);
+    });
+
+    es.addEventListener('match_event', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent).data) as { matchId?: string };
+        if (data.matchId) setLastUpdatedMatchId(data.matchId);
+      } catch {
+        // ignore
+      }
+      setLiveVersion((v) => v + 1);
+    });
+
+    es.addEventListener('notification_created', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent).data) as {
+          id: string;
+          title: string;
+          body: string;
+          matchId: string;
+          eventType?: string;
+        };
+        setUnreadCount((c) => c + 1);
+        setToast({
+          id: data.id,
+          title: data.title,
+          body: data.body,
+          matchId: data.matchId,
+          eventType: data.eventType,
+        });
+        if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = window.setTimeout(() => setToast(null), 6500);
+      } catch {
+        // ignore
+      }
+    });
+
+    return () => {
+      es.close();
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, [user?.id, setUnreadCount]);
+
+  return (
+    <LiveContext.Provider value={{ connected, liveVersion, lastUpdatedMatchId, toast, dismissToast }}>
+      {children}
+    </LiveContext.Provider>
+  );
+}
+
+export function useLive() {
+  return useContext(LiveContext);
+}

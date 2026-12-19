@@ -1,0 +1,53 @@
+# Blueprint de despliegue en Render (1 clic)
+# Documentación: https://render.com/docs/blueprint-spec
+
+databases:
+  - name: golaltoque-db
+    plan: free
+    databaseName: golaltoque
+    user: golaltoque
+
+services:
+  - type: web
+    name: gol-al-toque
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: golaltoque-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      - key: TELEGRAM_WEBHOOK_SECRET
+        generateValue: true
+      - key: ENABLE_LIVE_PROVIDERS
+        value: "true"
+      - key: LIVE_PROVIDER
+        value: auto
+      - key: SEED_DEMO_MATCHES
+        value: "false"
+      # Opcional: pega tus claves VAPID (generadas con `npm run generate:vapid`)
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: mailto:admin@golaltoque.app
+      # Opcional: pega tu bot de @BotFather (el webhook HTTPS se registra solo al iniciar)
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_BOT_USERNAME
+        sync: false
+      # Opcional: API-Football como respaldo futuro
+      - key: API_FOOTBALL_KEY
+        sync: false
