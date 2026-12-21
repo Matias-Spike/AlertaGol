@@ -138,6 +138,30 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications_log(u
 CREATE INDEX IF NOT EXISTS idx_push_subs_user ON push_subscriptions(user_id);
 `;
 
+async function ensureColumn(table: string, column: string, definition: string): Promise<void> {
+  if (db.isPostgres) {
+    await db.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${definition}`);
+    return;
+  }
+  try {
+    await db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!msg.toLowerCase().includes('duplicate column')) {
+      throw err;
+    }
+  }
+}
+
 export async function initSchema(): Promise<void> {
   await db.exec(SCHEMA_SQL);
+
+  // Migraciones idempotentes Fase 4 (SQLite + PostgreSQL)
+  await ensureColumn('matches', 'display_clock', 'TEXT');
+  await ensureColumn('user_alert_preferences', 'notify_prematch', 'INTEGER NOT NULL DEFAULT 1');
+  await ensureColumn('user_alert_preferences', 'notify_var', 'INTEGER NOT NULL DEFAULT 1');
+  await ensureColumn('user_alert_preferences', 'quiet_hours_start', 'TEXT');
+  await ensureColumn('user_alert_preferences', 'quiet_hours_end', 'TEXT');
+  await ensureColumn('user_alert_preferences', 'muted_until', 'TEXT');
+  await ensureColumn('users', 'onboarding_completed', 'INTEGER NOT NULL DEFAULT 0');
 }

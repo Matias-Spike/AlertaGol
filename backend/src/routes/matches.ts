@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db/adapter';
 import { optionalAuth } from '../middleware/auth';
+import { getMatchSummary } from '../services/espnDetailsService';
 
 const router = Router();
 
@@ -24,6 +25,7 @@ interface MatchRow {
   away_team_logo: string | null;
   status: string;
   minute: number | null;
+  display_clock: string | null;
   home_score: number;
   away_score: number;
   kickoff_at: string;
@@ -72,6 +74,7 @@ function mapMatchRow(
     },
     status: r.status,
     minute: r.minute,
+    displayClock: r.display_clock,
     homeScore: Number(r.home_score),
     awayScore: Number(r.away_score),
     kickoffAt: r.kickoff_at,
@@ -98,7 +101,7 @@ const MATCH_SELECT = `
     ht.badge_color AS home_team_color, ht.logo_url AS home_team_logo,
     m.away_team_id, at.name AS away_team_name, at.short_name AS away_team_short,
     at.badge_color AS away_team_color, at.logo_url AS away_team_logo,
-    m.status, m.minute, m.home_score, m.away_score,
+    m.status, m.minute, m.display_clock, m.home_score, m.away_score,
     m.kickoff_at, m.venue, m.broadcast_pe,
     m.official_stream_url, m.official_stream_label, m.last_synced_at
   FROM matches m
@@ -182,6 +185,28 @@ router.get('/', optionalAuth, async (req, res) => {
   }
 
   res.json({ matches: mapped });
+});
+
+router.get('/:id/summary', async (req, res) => {
+  const row = await db.queryOne<{
+    id: string;
+    status: string;
+    espn_slug: string;
+  }>(
+    `SELECT m.id, m.status, l.espn_slug
+     FROM matches m
+     JOIN leagues l ON l.id = m.league_id
+     WHERE m.id = $1`,
+    [req.params.id]
+  );
+  if (!row) {
+    res.status(404).json({ error: 'Partido no encontrado.' });
+    return;
+  }
+
+  const isLive = row.status === 'LIVE' || row.status === 'HALFTIME';
+  const summary = await getMatchSummary(row.id, row.espn_slug, isLive);
+  res.json(summary);
 });
 
 router.get('/:id', optionalAuth, async (req, res) => {

@@ -21,6 +21,8 @@ interface AuthContextValue {
   register: (email: string, password: string, displayName: string) => Promise<void>;
   logout: () => void;
   refreshMe: () => Promise<void>;
+  completeOnboarding: () => Promise<void>;
+  updateProfile: (payload: { displayName?: string; currentPassword?: string; newPassword?: string }) => Promise<void>;
   updatePreferences: (patch: Partial<AlertPreferences>) => Promise<void>;
   toggleFavoriteLeague: (leagueId: string) => Promise<void>;
   toggleFavoriteTeam: (teamId: string) => Promise<void>;
@@ -111,6 +113,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUnreadCount(0);
   }, []);
 
+  const completeOnboarding = useCallback(async () => {
+    const res = await api.completeOnboarding();
+    applyMe(res);
+  }, [applyMe]);
+
+  const updateProfile = useCallback(
+    async (payload: { displayName?: string; currentPassword?: string; newPassword?: string }) => {
+      const res = await api.updateProfile(payload);
+      applyMe(res);
+    },
+    [applyMe]
+  );
+
   const updatePreferences = useCallback(
     async (patch: Partial<AlertPreferences>) => {
       const res = await api.updatePreferences(patch);
@@ -193,6 +208,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         register,
         logout,
         refreshMe,
+        completeOnboarding,
+        updateProfile,
         updatePreferences,
         toggleFavoriteLeague,
         toggleFavoriteTeam,

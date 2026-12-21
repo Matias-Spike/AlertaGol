@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db/adapter';
+import { getLeagueStandings } from '../services/espnDetailsService';
 
 const router = Router();
 
@@ -36,6 +37,11 @@ router.get('/leagues', async (_req, res) => {
       defaultBroadcastNotes: r.default_broadcast_notes,
     })),
   });
+});
+
+router.get('/leagues/:leagueId/standings', async (req, res) => {
+  const data = await getLeagueStandings(req.params.leagueId);
+  res.json(data);
 });
 
 router.get('/teams', async (req, res) => {

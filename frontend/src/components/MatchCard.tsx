@@ -54,14 +54,22 @@ export function formatKickoff(iso: string): string {
     date.getMonth() === now.getMonth() &&
     date.getDate() === now.getDate();
 
-  const timeStr = date.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+  const timeStr = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   if (isToday) return timeStr;
 
-  const dayStr = date.toLocaleDateString('es-PE', { day: '2-digit', month: 'short' });
+  const dayStr = date.toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
   return `${dayStr} • ${timeStr}`;
 }
 
-export function MatchCard({ match, onChanged }: { match: MatchItem; onChanged?: () => void }) {
+export function MatchCard({
+  match,
+  compact = false,
+  onChanged,
+}: {
+  match: MatchItem;
+  compact?: boolean;
+  onChanged?: () => void;
+}) {
   const navigate = useNavigate();
   const { user, followedMatchIds, toggleFollowMatch } = useAuth();
   const { lastUpdatedMatchId } = useLive();
@@ -71,6 +79,7 @@ export function MatchCard({ match, onChanged }: { match: MatchItem; onChanged?: 
   const isHalf = match.status === 'HALFTIME';
   const isFinished = match.status === 'FINISHED';
   const flash = lastUpdatedMatchId === match.id;
+  const liveLabel = match.displayClock || (match.minute ? `${match.minute}'` : 'EN VIVO');
 
   const handleFollow = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -94,19 +103,26 @@ export function MatchCard({ match, onChanged }: { match: MatchItem; onChanged?: 
         flash ? 'border-emerald-400 animate-goal-flash' : 'border-white/10'
       }`}
     >
-      {/* Cabecera: Liga + Estado + Estrella */}
+      {/* Cabecera: Liga (si no es compacto) + Estado + Estrella */}
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            {match.league.name}
-          </span>
+          {!compact ? (
+            <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              {match.league.name}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 truncate text-[11px] text-slate-400">
+              <Tv className="h-3.5 w-3.5 shrink-0 text-emerald-400/80" />
+              <span className="truncate">{match.broadcast.channelPe}</span>
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           {isLive && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-bold text-rose-400 border border-rose-500/30">
               <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
-              {match.minute ? `${match.minute}'` : 'EN VIVO'}
+              {liveLabel}
             </span>
           )}
           {isHalf && (
@@ -178,18 +194,26 @@ export function MatchCard({ match, onChanged }: { match: MatchItem; onChanged?: 
         </div>
       </div>
 
-      {/* Pie: Dónde verlo en Perú */}
-      <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/5 pt-2.5 text-[11px] text-slate-400">
-        <span className="flex items-center gap-1.5 truncate">
-          <Tv className="h-3.5 w-3.5 shrink-0 text-emerald-400/80" />
-          <span className="truncate">{match.broadcast.channelPe}</span>
-        </span>
-        {match.provider === 'SIMULATOR' && (
-          <span className="shrink-0 rounded-md bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-300">
+      {!compact && (
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/5 pt-2.5 text-[11px] text-slate-400">
+          <span className="flex items-center gap-1.5 truncate">
+            <Tv className="h-3.5 w-3.5 shrink-0 text-emerald-400/80" />
+            <span className="truncate">{match.broadcast.channelPe}</span>
+          </span>
+          {match.provider === 'SIMULATOR' && (
+            <span className="shrink-0 rounded-md bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-300">
+              DEMO
+            </span>
+          )}
+        </div>
+      )}
+      {compact && match.provider === 'SIMULATOR' && (
+        <div className="mt-2 flex justify-end">
+          <span className="rounded-md bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-300">
             DEMO
           </span>
-        )}
-      </div>
+        </div>
+      )}
     </article>
   );
 }

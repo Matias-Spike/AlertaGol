@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Flame, Radio, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api, MatchItem } from '../api/client';
-import { MatchCard } from '../components/MatchCard';
+import { LeagueMatchGroups } from '../components/LeagueMatchGroup';
 import { RegionFilter, RegionPills } from '../components/RegionPills';
 import { useAuth } from '../context/AuthContext';
 import { useLive } from '../context/LiveContext';
@@ -101,11 +101,7 @@ export function LivePage() {
           </div>
         </div>
       ) : (
-        <div className="space-y-3">
-          {matches.map((match) => (
-            <MatchCard key={match.id} match={match} onChanged={load} />
-          ))}
-        </div>
+        <LeagueMatchGroups matches={matches} onChanged={load} />
       )}
     </div>
   );

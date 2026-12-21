@@ -10,6 +10,8 @@ import { isWebPushConfigured } from '../services/webPushService';
 
 const router = Router();
 
+const hhmmRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 const registerSchema = z.object({
   email: z.string().trim().email('Ingresa un correo válido'),
   password: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres'),
@@ -27,8 +29,29 @@ const prefsSchema = z.object({
   notifyRedCard: z.boolean().optional(),
   notifyHalftime: z.boolean().optional(),
   notifyFulltime: z.boolean().optional(),
+  notifyPrematch: z.boolean().optional(),
+  notifyVar: z.boolean().optional(),
   pushEnabled: z.boolean().optional(),
   telegramEnabled: z.boolean().optional(),
+  quietHoursStart: z
+    .string()
+    .trim()
+    .regex(hhmmRegex, 'Formato inválido (usa HH:MM)')
+    .nullable()
+    .optional(),
+  quietHoursEnd: z
+    .string()
+    .trim()
+    .regex(hhmmRegex, 'Formato inválido (usa HH:MM)')
+    .nullable()
+    .optional(),
+  mutedUntil: z.string().datetime().nullable().optional(),
+});
+
+const profileSchema = z.object({
+  displayName: z.string().trim().min(2, 'Ingresa tu nombre').max(60).optional(),
+  currentPassword: z.string().optional(),
+  newPassword: z.string().min(6, 'La nueva contraseña debe tener al menos 6 caracteres').optional(),
 });
 
 async function buildMePayload(userId: string) {
@@ -39,9 +62,10 @@ async function buildMePayload(userId: string) {
     role: 'USER' | 'ADMIN';
     telegram_chat_id: string | null;
     telegram_username: string | null;
+    onboarding_completed: number | null;
     created_at: string;
   }>(
-    `SELECT id, email, display_name, role, telegram_chat_id, telegram_username, created_at
+    `SELECT id, email, display_name, role, telegram_chat_id, telegram_username, onboarding_completed, created_at
      FROM users WHERE id = $1`,
     [userId]
   );
@@ -54,10 +78,18 @@ async function buildMePayload(userId: string) {
     notify_red_card: number;
     notify_halftime: number;
     notify_fulltime: number;
+    notify_prematch: number | null;
+    notify_var: number | null;
     push_enabled: number;
     telegram_enabled: number;
+    quiet_hours_start: string | null;
+    quiet_hours_end: string | null;
+    muted_until: string | null;
   }>(
-    `SELECT notify_goal, notify_kickoff, notify_red_card, notify_halftime, notify_fulltime, push_enabled, telegram_enabled
+    `SELECT
+       notify_goal, notify_kickoff, notify_red_card, notify_halftime, notify_fulltime,
+       notify_prematch, notify_var, push_enabled, telegram_enabled,
+       quiet_hours_start, quiet_hours_end, muted_until
      FROM user_alert_preferences WHERE user_id = $1`,
     [userId]
   );
@@ -91,6 +123,7 @@ async function buildMePayload(userId: string) {
       role: user.role,
       telegramLinked: Boolean(user.telegram_chat_id),
       telegramUsername: user.telegram_username,
+      onboardingCompleted: Number(user.onboarding_completed ?? 0) === 1,
       createdAt: user.created_at,
     },
     preferences: {
@@ -99,8 +132,13 @@ async function buildMePayload(userId: string) {
       notifyRedCard: Number(prefs?.notify_red_card ?? 1) === 1,
       notifyHalftime: Number(prefs?.notify_halftime ?? 1) === 1,
       notifyFulltime: Number(prefs?.notify_fulltime ?? 1) === 1,
+      notifyPrematch: Number(prefs?.notify_prematch ?? 1) === 1,
+      notifyVar: Number(prefs?.notify_var ?? 1) === 1,
       pushEnabled: Number(prefs?.push_enabled ?? 1) === 1,
       telegramEnabled: Number(prefs?.telegram_enabled ?? 1) === 1,
+      quietHoursStart: prefs?.quiet_hours_start ?? null,
+      quietHoursEnd: prefs?.quiet_hours_end ?? null,
+      mutedUntil: prefs?.muted_until ?? null,
     },
     favorites: {
       leagueIds: favLeagues.map((r) => r.league_id),
@@ -145,15 +183,12 @@ router.post('/register', async (req, res) => {
   const nowIso = new Date().toISOString();
 
   await db.execute(
-    `INSERT INTO users (id, email, password_hash, display_name, role, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
+    `INSERT INTO users (id, email, password_hash, display_name, role, onboarding_completed, created_at)
+     VALUES ($1, $2, $3, $4, $5, 0, $6)`,
     [id, email, passwordHash, parsed.data.displayName, role, nowIso]
   );
 
-  await db.execute(
-    `INSERT INTO user_alert_preferences (user_id) VALUES ($1)`,
-    [id]
-  );
+  await db.execute('INSERT INTO user_alert_preferences (user_id) VALUES ($1)', [id]);
 
   const token = signToken({ id, email, displayName: parsed.data.displayName, role });
   const me = await buildMePayload(id);
@@ -206,29 +241,90 @@ router.get('/me', requireAuth, async (req, res) => {
   res.json(me);
 });
 
+router.post('/onboarding-complete', requireAuth, async (req, res) => {
+  await db.execute('UPDATE users SET onboarding_completed = 1 WHERE id = $1', [req.user!.id]);
+  const me = await buildMePayload(req.user!.id);
+  res.json(me);
+});
+
+router.patch('/profile', requireAuth, async (req, res) => {
+  const parsed = profileSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Datos inválidos' });
+    return;
+  }
+
+  const { displayName, currentPassword, newPassword } = parsed.data;
+
+  if (newPassword) {
+    if (!currentPassword) {
+      res.status(400).json({ error: 'Ingresa tu contraseña actual para cambiarla.' });
+      return;
+    }
+    const userRow = await db.queryOne<{ password_hash: string }>(
+      'SELECT password_hash FROM users WHERE id = $1',
+      [req.user!.id]
+    );
+    if (!userRow) {
+      res.status(404).json({ error: 'Usuario no encontrado.' });
+      return;
+    }
+    const ok = await bcrypt.compare(currentPassword, userRow.password_hash);
+    if (!ok) {
+      res.status(401).json({ error: 'La contraseña actual no es correcta.' });
+      return;
+    }
+    const newHash = await bcrypt.hash(newPassword, 10);
+    await db.execute('UPDATE users SET password_hash = $1 WHERE id = $2', [newHash, req.user!.id]);
+  }
+
+  if (displayName) {
+    await db.execute('UPDATE users SET display_name = $1 WHERE id = $2', [displayName, req.user!.id]);
+  }
+
+  const me = await buildMePayload(req.user!.id);
+  res.json(me);
+});
+
 router.patch('/preferences', requireAuth, async (req, res) => {
   const parsed = prefsSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: 'Preferencias inválidas.' });
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Preferencias inválidas.' });
     return;
   }
 
   const updates: string[] = [];
   const params: unknown[] = [];
-  const map: Array<[keyof z.infer<typeof prefsSchema>, string]> = [
+
+  const boolMap: Array<[keyof z.infer<typeof prefsSchema>, string]> = [
     ['notifyGoal', 'notify_goal'],
     ['notifyKickoff', 'notify_kickoff'],
     ['notifyRedCard', 'notify_red_card'],
     ['notifyHalftime', 'notify_halftime'],
     ['notifyFulltime', 'notify_fulltime'],
+    ['notifyPrematch', 'notify_prematch'],
+    ['notifyVar', 'notify_var'],
     ['pushEnabled', 'push_enabled'],
     ['telegramEnabled', 'telegram_enabled'],
   ];
 
-  for (const [key, col] of map) {
+  for (const [key, col] of boolMap) {
     const val = parsed.data[key];
     if (val !== undefined) {
       params.push(val ? 1 : 0);
+      updates.push(`${col} = $${params.length}`);
+    }
+  }
+
+  const nullableMap: Array<[keyof z.infer<typeof prefsSchema>, string]> = [
+    ['quietHoursStart', 'quiet_hours_start'],
+    ['quietHoursEnd', 'quiet_hours_end'],
+    ['mutedUntil', 'muted_until'],
+  ];
+
+  for (const [key, col] of nullableMap) {
+    if (Object.prototype.hasOwnProperty.call(parsed.data, key)) {
+      params.push(parsed.data[key] ?? null);
       updates.push(`${col} = $${params.length}`);
     }
   }

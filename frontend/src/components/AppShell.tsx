@@ -1,8 +1,9 @@
 import React from 'react';
-import { Bell, CalendarClock, Flame, Radio, Star, User, X } from 'lucide-react';
+import { Bell, CalendarClock, Flame, Radio, Star, Table2, User, X } from 'lucide-react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLive } from '../context/LiveContext';
+import { OnboardingModal } from './OnboardingModal';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, unreadCount } = useAuth();
@@ -40,7 +41,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <Link
+              to="/standings"
+              className="flex h-9 items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10"
+              title="Tablas de posiciones"
+            >
+              <Table2 className="h-4 w-4 text-emerald-400" />
+              <span className="hidden sm:inline">Tablas</span>
+            </Link>
             {user?.role === 'ADMIN' && (
               <Link
                 to="/admin"
@@ -102,6 +111,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-24 pt-4">{children}</main>
 
       {/* Navegación inferior fija (Mobile-First) */}
+      <OnboardingModal />
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#0b101d]/95 backdrop-blur-xl safe-bottom">
         <div className="mx-auto grid max-w-2xl grid-cols-4 px-2 pt-2">
           {navItems.map((item) => {

@@ -1,5 +1,12 @@
 export type MatchStatus = 'SCHEDULED' | 'LIVE' | 'HALFTIME' | 'FINISHED' | 'POSTPONED';
-export type MatchEventType = 'GOL' | 'INICIO' | 'TARJETA_ROJA' | 'MEDIO_TIEMPO' | 'FINAL';
+export type MatchEventType =
+  | 'GOL'
+  | 'GOL_ANULADO'
+  | 'INICIO'
+  | 'TARJETA_ROJA'
+  | 'MEDIO_TIEMPO'
+  | 'FINAL'
+  | 'RECORDATORIO';
 export type TeamSide = 'HOME' | 'AWAY' | null;
 
 export interface NormalizedTeam {
@@ -29,6 +36,7 @@ export interface NormalizedMatch {
   awayTeam: NormalizedTeam;
   status: MatchStatus;
   minute: number | null;
+  displayClock?: string | null;
   homeScore: number;
   awayScore: number;
   kickoffAt: string;

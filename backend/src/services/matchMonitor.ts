@@ -15,9 +15,10 @@ import { dispatchMatchEvent, StoredMatchEvent } from './notificationDispatcher';
 import { sseHub } from './sseHub';
 import { ExternalProviderName, resolveOrUpsertTeam } from './teamResolver';
 
-const ACTIVE_INTERVAL_MS = 25 * 1000; // 25 segundos cuando hay partidos en curso
-const IDLE_INTERVAL_MS = 10 * 60 * 1000; // 10 minutos cuando no hay partidos
-const AGENDA_REFRESH_MS = 10 * 60 * 1000; // Sync completo de agenda cada 10 minutos
+const ACTIVE_INTERVAL_MS = 25 * 1000;
+const IDLE_INTERVAL_MS = 10 * 60 * 1000;
+const AGENDA_REFRESH_MS = 10 * 60 * 1000;
+const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 const providers: SportsDataProvider[] = [
   new SimulatorProvider(),
@@ -29,6 +30,7 @@ let timer: NodeJS.Timeout | null = null;
 let bootTimer: NodeJS.Timeout | null = null;
 let isTickRunning = false;
 let lastAgendaSyncAt = 0;
+let lastCleanupAt = 0;
 let lastTickResult: TickResult | null = null;
 
 export interface TickResult {
@@ -100,9 +102,12 @@ export async function recordEventAndNotify(input: RecordEventInput): Promise<Rec
     id: string;
     status: MatchStatus;
     minute: number | null;
+    display_clock: string | null;
     home_score: number;
     away_score: number;
-  }>('SELECT id, status, minute, home_score, away_score FROM matches WHERE id = $1', [input.matchId]);
+  }>('SELECT id, status, minute, display_clock, home_score, away_score FROM matches WHERE id = $1', [
+    input.matchId,
+  ]);
 
   if (!match) {
     throw new Error('MATCH_NOT_FOUND');
@@ -119,6 +124,9 @@ export async function recordEventAndNotify(input: RecordEventInput): Promise<Rec
       if (teamSide === 'HOME') nextHome += 1;
       else if (teamSide === 'AWAY') nextAway += 1;
       if (nextStatus === 'SCHEDULED' || nextStatus === 'HALFTIME') nextStatus = 'LIVE';
+    } else if (input.type === 'GOL_ANULADO') {
+      if (teamSide === 'HOME') nextHome = Math.max(0, nextHome - 1);
+      else if (teamSide === 'AWAY') nextAway = Math.max(0, nextAway - 1);
     } else if (input.type === 'INICIO') {
       nextStatus = 'LIVE';
     } else if (input.type === 'MEDIO_TIEMPO') {
@@ -229,12 +237,21 @@ export async function recordEventAndNotify(input: RecordEventInput): Promise<Rec
     };
   }
 
-  if (!input.skipScoreIncrement) {
+  if (!input.skipScoreIncrement && input.type !== 'RECORDATORIO') {
+    const nextDisplayClock =
+      nextStatus === 'HALFTIME'
+        ? 'MT'
+        : nextStatus === 'FINISHED'
+        ? 'FIN'
+        : resolvedMinute
+        ? `${resolvedMinute}'`
+        : match.display_clock;
+
     await db.execute(
       `UPDATE matches
-       SET status = $1, minute = $2, home_score = $3, away_score = $4, last_synced_at = $5
-       WHERE id = $6`,
-      [nextStatus, resolvedMinute, nextHome, nextAway, nowIso, match.id]
+       SET status = $1, minute = $2, display_clock = $3, home_score = $4, away_score = $5, last_synced_at = $6
+       WHERE id = $7`,
+      [nextStatus, resolvedMinute, nextDisplayClock, nextHome, nextAway, nowIso, match.id]
     );
   }
 
@@ -296,21 +313,24 @@ async function syncExternalMatch(norm: NormalizedMatch): Promise<{
     id: string;
     status: MatchStatus;
     minute: number | null;
+    display_clock: string | null;
     home_score: number;
     away_score: number;
-  }>('SELECT id, status, minute, home_score, away_score FROM matches WHERE id = $1', [norm.id]);
+  }>('SELECT id, status, minute, display_clock, home_score, away_score FROM matches WHERE id = $1', [
+    norm.id,
+  ]);
 
   const nowIso = new Date().toISOString();
+  const displayClock = norm.displayClock ?? (norm.minute ? `${norm.minute}'` : null);
   let newEvents = 0;
   let notificationsSent = 0;
 
   if (!existing) {
-    // Caso A: partido nuevo — poblar estado y línea de tiempo SIN spam de alertas históricas
     await db.execute(
       `INSERT INTO matches (
-        id, provider, league_id, home_team_id, away_team_id, status, minute,
+        id, provider, league_id, home_team_id, away_team_id, status, minute, display_clock,
         home_score, away_score, kickoff_at, venue, broadcast_pe, last_synced_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        ON CONFLICT (id) DO NOTHING`,
       [
         norm.id,
@@ -320,6 +340,7 @@ async function syncExternalMatch(norm: NormalizedMatch): Promise<{
         awayTeamId,
         norm.status,
         norm.minute,
+        displayClock,
         norm.homeScore,
         norm.awayScore,
         norm.kickoffAt,
@@ -350,21 +371,54 @@ async function syncExternalMatch(norm: NormalizedMatch): Promise<{
     return { createdMatch: true, newEvents, notificationsSent: 0 };
   }
 
-  // Caso B: partido existente — diff de marcador, estado e incidencias
+  const prevHome = Number(existing.home_score);
+  const prevAway = Number(existing.away_score);
   const wasFinished = existing.status === 'FINISHED';
+  const wasLiveOrHt = existing.status === 'LIVE' || existing.status === 'HALFTIME';
+
   const changed =
     existing.status !== norm.status ||
     existing.minute !== norm.minute ||
-    Number(existing.home_score) !== norm.homeScore ||
-    Number(existing.away_score) !== norm.awayScore;
+    existing.display_clock !== displayClock ||
+    prevHome !== norm.homeScore ||
+    prevAway !== norm.awayScore;
 
   await db.execute(
     `UPDATE matches
-     SET status = $1, minute = $2, home_score = $3, away_score = $4,
-         venue = COALESCE($5, venue), last_synced_at = $6
-     WHERE id = $7`,
-    [norm.status, norm.minute, norm.homeScore, norm.awayScore, norm.venue || null, nowIso, norm.id]
+     SET status = $1, minute = $2, display_clock = $3, home_score = $4, away_score = $5,
+         venue = COALESCE($6, venue), last_synced_at = $7
+     WHERE id = $8`,
+    [
+      norm.status,
+      norm.minute,
+      displayClock,
+      norm.homeScore,
+      norm.awayScore,
+      norm.venue || null,
+      nowIso,
+      norm.id,
+    ]
   );
+
+  // Detección automática de VAR / Gol anulado cuando baja el marcador en juego
+  if (wasLiveOrHt && (norm.homeScore < prevHome || norm.awayScore < prevAway)) {
+    const varSide: TeamSide = norm.homeScore < prevHome ? 'HOME' : 'AWAY';
+    const res = await recordEventAndNotify({
+      matchId: norm.id,
+      type: 'GOL_ANULADO',
+      teamSide: varSide,
+      minute: norm.minute,
+      detail: 'El marcador fue revertido por revisión VAR',
+      eventKeyOverride: `${norm.id}:VAR:${norm.homeScore}-${norm.awayScore}:from-${prevHome}-${prevAway}`,
+      scoreSnapshotOverride: `${norm.homeScore}-${norm.awayScore}`,
+      skipScoreIncrement: true,
+      silent: false,
+    });
+    if (res.created) {
+      newEvents++;
+      notificationsSent += res.dispatch.notifiedUsers;
+    }
+  }
 
   // Transiciones automáticas de estado
   if (existing.status === 'SCHEDULED' && norm.status === 'LIVE') {
@@ -397,7 +451,7 @@ async function syncExternalMatch(norm: NormalizedMatch): Promise<{
       newEvents++;
       notificationsSent += res.dispatch.notifiedUsers;
     }
-  } else if ((existing.status === 'LIVE' || existing.status === 'HALFTIME') && norm.status === 'FINISHED') {
+  } else if (wasLiveOrHt && norm.status === 'FINISHED') {
     const res = await recordEventAndNotify({
       matchId: norm.id,
       type: 'FINAL',
@@ -439,6 +493,7 @@ async function syncExternalMatch(norm: NormalizedMatch): Promise<{
       matchId: norm.id,
       status: norm.status,
       minute: norm.minute,
+      displayClock,
       homeScore: norm.homeScore,
       awayScore: norm.awayScore,
       lastSyncedAt: nowIso,
@@ -446,6 +501,57 @@ async function syncExternalMatch(norm: NormalizedMatch): Promise<{
   }
 
   return { createdMatch: false, newEvents, notificationsSent };
+}
+
+async function sendPrematchReminders(): Promise<{ eventsDetected: number; notificationsSent: number }> {
+  const nowIso = new Date().toISOString();
+  const in30mIso = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+
+  const soonMatches = await db.query<{ id: string }>(
+    `SELECT id FROM matches
+     WHERE status = 'SCHEDULED' AND kickoff_at > $1 AND kickoff_at <= $2`,
+    [nowIso, in30mIso]
+  );
+
+  let eventsDetected = 0;
+  let notificationsSent = 0;
+
+  for (const m of soonMatches) {
+    const res = await recordEventAndNotify({
+      matchId: m.id,
+      type: 'RECORDATORIO',
+      minute: null,
+      detail: 'Faltan menos de 30 minutos para el inicio',
+      eventKeyOverride: `${m.id}:PREMATCH:30M`,
+      scoreSnapshotOverride: '0-0',
+      skipScoreIncrement: true,
+      silent: false,
+    });
+    if (res.created) {
+      eventsDetected++;
+      notificationsSent += res.dispatch.notifiedUsers;
+    }
+  }
+
+  return { eventsDetected, notificationsSent };
+}
+
+async function runMaintenanceCleanupIfNeeded(): Promise<void> {
+  if (Date.now() - lastCleanupAt < CLEANUP_INTERVAL_MS) return;
+  lastCleanupAt = Date.now();
+  const cutoffIso = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString();
+  const nowIso = new Date().toISOString();
+
+  try {
+    await db.execute('DELETE FROM notifications_log WHERE created_at < $1', [cutoffIso]);
+    await db.execute('DELETE FROM telegram_link_tokens WHERE expires_at < $1', [nowIso]);
+    await db.execute(
+      `DELETE FROM matches WHERE provider != 'SIMULATOR' AND status = 'FINISHED' AND kickoff_at < $1`,
+      [cutoffIso]
+    );
+  } catch (err) {
+    console.warn('[Cleanup] Error en mantenimiento diario:', (err as Error).message);
+  }
 }
 
 function scheduleNext(mode: 'ACTIVE' | 'IDLE'): void {
@@ -473,6 +579,8 @@ export async function runTick(
   let notificationsSent = 0;
 
   try {
+    await runMaintenanceCleanupIfNeeded();
+
     const soonIso = new Date(Date.now() + 15 * 60 * 1000).toISOString();
     const activeLeagueRows = await db.query<{ league_id: string }>(
       `SELECT DISTINCT league_id FROM matches
@@ -521,6 +629,11 @@ export async function runTick(
       }
     }
 
+    // Recordatorios 30 min antes de iniciar
+    const prematch = await sendPrematchReminders();
+    eventsDetected += prematch.eventsDetected;
+    notificationsSent += prematch.notificationsSent;
+
     const liveRow = await db.queryOne<{ total: number | string }>(
       `SELECT COUNT(*) as total FROM matches WHERE status IN ('LIVE', 'HALFTIME')`
     );
@@ -563,7 +676,6 @@ export function startMonitor(): void {
   console.log(
     `[Monitor] Worker adaptativo iniciado (25s activo / 10m reposo). Proveedores: ${activeNames.join(', ')}`
   );
-  // Sync inicial de agenda no bloqueante 1.5s después de arrancar
   bootTimer = setTimeout(() => {
     void runTick('timer', { forceFullAgenda: true });
   }, 1500);

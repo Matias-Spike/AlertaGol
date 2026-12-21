@@ -9,6 +9,7 @@ import { FavoritesPage } from './pages/FavoritesPage';
 import { LivePage } from './pages/LivePage';
 import { MatchDetailPage } from './pages/MatchDetailPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { StandingsPage } from './pages/StandingsPage';
 import { UpcomingPage } from './pages/UpcomingPage';
 
 export default function App() {
@@ -22,6 +23,7 @@ export default function App() {
               <Route path="/upcoming" element={<UpcomingPage />} />
               <Route path="/favorites" element={<FavoritesPage />} />
               <Route path="/alerts" element={<AlertsPage />} />
+              <Route path="/standings" element={<StandingsPage />} />
               <Route path="/match/:id" element={<MatchDetailPage />} />
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/auth" element={<AuthPage />} />

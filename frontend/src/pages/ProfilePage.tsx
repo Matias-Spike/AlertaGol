@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import {
   BellRing,
   CheckCircle2,
   Copy,
   Download,
   ExternalLink,
+  KeyRound,
   LogOut,
+  Moon,
   Send,
   Smartphone,
   Unlink,
@@ -17,6 +19,8 @@ import { usePushNotifications } from '../hooks/usePushNotifications';
 
 const EVENT_TOGGLES: Array<{ key: keyof AlertPreferences; label: string; emoji: string }> = [
   { key: 'notifyGoal', label: 'Goles', emoji: '⚽' },
+  { key: 'notifyVar', label: 'VAR / Gol anulado', emoji: '📺' },
+  { key: 'notifyPrematch', label: 'Recordatorio 30 min antes', emoji: '⏰' },
   { key: 'notifyKickoff', label: 'Inicio del partido', emoji: '🟢' },
   { key: 'notifyRedCard', label: 'Tarjetas rojas', emoji: '🟥' },
   { key: 'notifyHalftime', label: 'Medio tiempo', emoji: '⏸️' },
@@ -24,11 +28,20 @@ const EVENT_TOGGLES: Array<{ key: keyof AlertPreferences; label: string; emoji: 
 ];
 
 export function ProfilePage() {
-  const { user, preferences, channels, updatePreferences, logout, refreshMe } = useAuth();
+  const { user, preferences, channels, updatePreferences, updateProfile, logout, refreshMe } =
+    useAuth();
   const push = usePushNotifications();
 
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [quietStart, setQuietStart] = useState(preferences?.quietHoursStart || '');
+  const [quietEnd, setQuietEnd] = useState(preferences?.quietHoursEnd || '');
+
+  // Editar perfil y contraseña
+  const [displayName, setDisplayName] = useState(user?.displayName || '');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+
   const [tgLink, setTgLink] = useState<{
     token: string;
     deepLink: string | null;
@@ -53,6 +66,10 @@ export function ProfilePage() {
       </div>
     );
   }
+
+  const isMuted = Boolean(
+    preferences.mutedUntil && new Date(preferences.mutedUntil).getTime() > Date.now()
+  );
 
   const showStatus = (msg: string) => {
     setErrorMsg('');
@@ -117,6 +134,49 @@ export function ProfilePage() {
     showStatus('Cuenta de Telegram desvinculada.');
   };
 
+  const handleMuteHours = async (hours: number | null) => {
+    try {
+      const mutedUntil = hours ? new Date(Date.now() + hours * 60 * 60 * 1000).toISOString() : null;
+      await updatePreferences({ mutedUntil });
+      showStatus(hours ? `Alertas silenciadas por ${hours}h.` : 'Alertas reactivadas.');
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Error actualizando silencio.');
+    }
+  };
+
+  const handleSaveQuietHours = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await updatePreferences({
+        quietHoursStart: quietStart.trim() || null,
+        quietHoursEnd: quietEnd.trim() || null,
+      });
+      showStatus(
+        quietStart && quietEnd
+          ? `Horario No Molestar guardado (${quietStart} – ${quietEnd} hora Perú).`
+          : 'Horario No Molestar desactivado.'
+      );
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Usa el formato HH:MM (ej. 23:00).');
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await updateProfile({
+        displayName: displayName.trim() || undefined,
+        currentPassword: currentPassword || undefined,
+        newPassword: newPassword || undefined,
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      showStatus('✅ Cuenta actualizada correctamente.');
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'No se pudo actualizar tu perfil.');
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Cabecera usuario */}
@@ -172,9 +232,7 @@ export function ProfilePage() {
               </p>
             </div>
           </div>
-          {push.subscribed && (
-            <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
-          )}
+          {push.subscribed && <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />}
         </div>
 
         {!push.supported ? (
@@ -226,7 +284,7 @@ export function ProfilePage() {
               <Send className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-white">Bot de Telegram (1 clic)</h2>
+              <h2 className="text-sm font-bold text-white">Bot de Telegram (@AlertaGolAppBot)</h2>
               <p className="text-[11px] text-slate-400">
                 {user.telegramLinked
                   ? `Vinculado${user.telegramUsername ? ` como @${user.telegramUsername}` : ''}`
@@ -240,22 +298,31 @@ export function ProfilePage() {
         </div>
 
         {user.telegramLinked ? (
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={handleTestTelegram}
-              className="flex-1 rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
-            >
-              Enviar prueba a Telegram
-            </button>
-            <button
-              type="button"
-              onClick={handleUnlinkTelegram}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-xs font-semibold text-slate-300 hover:bg-rose-500/15 hover:text-rose-300"
-            >
-              <Unlink className="h-3.5 w-3.5" />
-              Desvincular
-            </button>
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleTestTelegram}
+                className="flex-1 rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
+              >
+                Enviar prueba a Telegram
+              </button>
+              <button
+                type="button"
+                onClick={handleUnlinkTelegram}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-xs font-semibold text-slate-300 hover:bg-rose-500/15 hover:text-rose-300"
+              >
+                <Unlink className="h-3.5 w-3.5" />
+                Desvincular
+              </button>
+            </div>
+            <div className="rounded-xl bg-black/25 p-2.5 text-[11px] text-slate-300">
+              Comandos en el chat: <code className="text-sky-300">/vivo</code> •{' '}
+              <code className="text-sky-300">/hoy</code> •{' '}
+              <code className="text-sky-300">/favoritos</code> •{' '}
+              <code className="text-sky-300">/silenciar 2h</code> •{' '}
+              <code className="text-sky-300">/activar</code>
+            </div>
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -285,7 +352,7 @@ export function ProfilePage() {
                   </button>
                 </div>
 
-                {tgLink.deepLink ? (
+                {tgLink.deepLink && (
                   <a
                     href={tgLink.deepLink}
                     target="_blank"
@@ -295,17 +362,92 @@ export function ProfilePage() {
                     Abrir @{tgLink.botUsername} en Telegram
                     <ExternalLink className="h-3.5 w-3.5" />
                   </a>
-                ) : (
-                  <p className="text-[11px] text-sky-100/80">
-                    Envía ese comando a tu bot en Telegram. Cuando crees tu bot en{' '}
-                    <b>@BotFather</b>, pega <code>TELEGRAM_BOT_TOKEN</code> y{' '}
-                    <code>TELEGRAM_BOT_USERNAME</code> en el archivo <code>.env</code>.
-                  </p>
                 )}
               </div>
             )}
           </div>
         )}
+      </section>
+
+      {/* No Molestar y Silencio temporal */}
+      <section className="rounded-2xl border border-white/10 bg-[#111827] p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+            <Moon className="h-4 w-4 text-indigo-300" />
+            No Molestar y silencio rápido
+          </h2>
+          {isMuted && (
+            <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+              SILENCIADO
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => void handleMuteHours(1)}
+            className="rounded-xl border border-white/10 bg-white/5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10"
+          >
+            Pausar 1h
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleMuteHours(2)}
+            className="rounded-xl border border-white/10 bg-white/5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10"
+          >
+            Pausar 2h
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleMuteHours(null)}
+            className="rounded-xl border border-emerald-500/35 bg-emerald-500/15 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/25"
+          >
+            Reactivar
+          </button>
+        </div>
+
+        <form onSubmit={handleSaveQuietHours} className="space-y-2 border-t border-white/5 pt-3">
+          <div className="text-[11px] text-slate-400">
+            Horario silencioso diario (hora Perú, ej. 23:00 a 07:00):
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <input
+              type="time"
+              value={quietStart}
+              onChange={(e) => setQuietStart(e.target.value)}
+              className="rounded-xl border border-white/10 bg-[#0b101d] px-3 py-2 text-xs text-white"
+            />
+            <input
+              type="time"
+              value={quietEnd}
+              onChange={(e) => setQuietEnd(e.target.value)}
+              className="rounded-xl border border-white/10 bg-[#0b101d] px-3 py-2 text-xs text-white"
+            />
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              className="flex-1 rounded-xl border border-indigo-500/40 bg-indigo-500/15 py-2 text-xs font-bold text-indigo-200"
+            >
+              Guardar horario
+            </button>
+            {(quietStart || quietEnd) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuietStart('');
+                  setQuietEnd('');
+                  void updatePreferences({ quietHoursStart: null, quietHoursEnd: null });
+                  showStatus('Horario No Molestar desactivado.');
+                }}
+                className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-300"
+              >
+                Limpiar
+              </button>
+            )}
+          </div>
+        </form>
       </section>
 
       {/* Preferencias de eventos */}
@@ -344,6 +486,46 @@ export function ProfilePage() {
           })}
         </div>
       </section>
+
+      {/* Cuenta y Seguridad */}
+      <form
+        onSubmit={handleSaveProfile}
+        className="space-y-2.5 rounded-2xl border border-white/10 bg-[#111827] p-4"
+      >
+        <div className="flex items-center gap-2 text-sm font-bold text-white">
+          <KeyRound className="h-4 w-4 text-emerald-400" />
+          Cuenta y seguridad
+        </div>
+        <input
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          placeholder="Tu nombre"
+          className="w-full rounded-xl border border-white/10 bg-[#0b101d] px-3 py-2 text-xs text-white"
+        />
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <input
+            type="password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder="Contraseña actual (opcional)"
+            className="rounded-xl border border-white/10 bg-[#0b101d] px-3 py-2 text-xs text-white placeholder:text-slate-500"
+          />
+          <input
+            type="password"
+            minLength={6}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="Nueva contraseña (mín. 6)"
+            className="rounded-xl border border-white/10 bg-[#0b101d] px-3 py-2 text-xs text-white placeholder:text-slate-500"
+          />
+        </div>
+        <button
+          type="submit"
+          className="w-full rounded-xl border border-white/15 bg-white/5 py-2 text-xs font-bold text-white hover:bg-white/10"
+        >
+          Guardar cambios
+        </button>
+      </form>
     </div>
   );
 }

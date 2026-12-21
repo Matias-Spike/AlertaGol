@@ -469,6 +469,25 @@ export function AdminPage() {
               </button>
             </div>
 
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void triggerEvent('GOL_ANULADO', 'HOME')}
+                className="rounded-xl border border-orange-500/40 bg-orange-500/15 py-2 text-[11px] font-bold text-orange-200 hover:bg-orange-500/25"
+              >
+                📺 VAR Gol anulado ({selectedMatch.homeTeam.shortName})
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void triggerEvent('RECORDATORIO', null)}
+                className="rounded-xl border border-indigo-500/40 bg-indigo-500/15 py-2 text-[11px] font-bold text-indigo-200 hover:bg-indigo-500/25"
+              >
+                ⏰ Recordatorio 30m
+              </button>
+            </div>
+
             <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"

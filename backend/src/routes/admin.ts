@@ -49,7 +49,15 @@ const patchMatchSchema = z.object({
 });
 
 const eventSchema = z.object({
-  type: z.enum(['GOL', 'INICIO', 'TARJETA_ROJA', 'MEDIO_TIEMPO', 'FINAL']),
+  type: z.enum([
+    'GOL',
+    'GOL_ANULADO',
+    'INICIO',
+    'TARJETA_ROJA',
+    'MEDIO_TIEMPO',
+    'FINAL',
+    'RECORDATORIO',
+  ]),
   teamSide: z.enum(['HOME', 'AWAY']).nullable().optional(),
   playerName: z.string().trim().max(80).optional().nullable(),
   assistName: z.string().trim().max(80).optional().nullable(),

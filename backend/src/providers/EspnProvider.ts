@@ -131,6 +131,23 @@ async function fetchJson(url: string): Promise<EspnScoreboardResponse | null> {
   }
 }
 
+const DAILY_AGENDA_LEAGUES = new Set([
+  'per.1',
+  'eng.1',
+  'esp.1',
+  'uefa.champions',
+  'conmebol.libertadores',
+  'conmebol.sudamericana',
+]);
+
+function formatSingleDayCompact(offsetDays: number): string {
+  const date = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(date.getUTCDate()).padStart(2, '0');
+  return `${y}${m}${d}`;
+}
+
 function normalizeEvent(leagueId: string, ev: EspnEvent): NormalizedMatch | null {
   const comp = ev.competitions?.[0];
   if (!comp || !Array.isArray(comp.competitors) || comp.competitors.length < 2) {
@@ -142,7 +159,16 @@ function normalizeEvent(leagueId: string, ev: EspnEvent): NormalizedMatch | null
   if (!home?.team?.id || !away?.team?.id) return null;
 
   const status = mapStatus(comp);
-  const minute = status === 'SCHEDULED' ? null : parseMinute(comp.status?.displayClock);
+  const rawClock = comp.status?.displayClock?.trim() || null;
+  const displayClock =
+    status === 'SCHEDULED'
+      ? null
+      : status === 'HALFTIME'
+      ? 'MT'
+      : status === 'FINISHED'
+      ? 'FIN'
+      : rawClock;
+  const minute = status === 'SCHEDULED' ? null : parseMinute(rawClock);
   const homeScore = Number.parseInt(home.score || '0', 10) || 0;
   const awayScore = Number.parseInt(away.score || '0', 10) || 0;
 
@@ -212,6 +238,7 @@ function normalizeEvent(leagueId: string, ev: EspnEvent): NormalizedMatch | null
     },
     status,
     minute,
+    displayClock,
     homeScore,
     awayScore,
     kickoffAt: ev.date ? new Date(ev.date).toISOString() : new Date().toISOString(),
@@ -246,7 +273,31 @@ export class EspnProvider implements SportsDataProvider {
   }
 
   async fetchAgenda(leagueIds: string[]): Promise<NormalizedMatch[]> {
-    return this.fetchLiveUpdates(leagueIds);
+    if (!this.isEnabled() || leagueIds.length === 0) return [];
+    const targetLeagues = LEAGUES_CATALOG.filter((l) => leagueIds.includes(l.id));
+    const yesterday = formatSingleDayCompact(-1);
+    const tomorrow = formatSingleDayCompact(1);
+
+    const batches = await runInBatches(targetLeagues, 3, async (league) => {
+      const base = `${EspnProvider.BASE_URL}/${league.espnSlug}/scoreboard`;
+      const requests: Array<Promise<EspnScoreboardResponse | null>> = [fetchJson(base)];
+      if (DAILY_AGENDA_LEAGUES.has(league.id)) {
+        requests.push(fetchJson(`${base}?dates=${yesterday}`));
+        requests.push(fetchJson(`${base}?dates=${tomorrow}`));
+      }
+
+      const responses = await Promise.all(requests);
+      const byId = new Map<string, NormalizedMatch>();
+      for (const data of responses) {
+        for (const ev of data?.events || []) {
+          const norm = normalizeEvent(league.id, ev);
+          if (norm) byId.set(norm.id, norm);
+        }
+      }
+      return Array.from(byId.values());
+    });
+
+    return batches.flat();
   }
 
   async fetchLiveUpdates(leagueIds: string[]): Promise<NormalizedMatch[]> {

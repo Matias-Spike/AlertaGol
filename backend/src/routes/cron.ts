@@ -9,7 +9,7 @@ const router = Router();
 router.get('/health', (_req, res) => {
   res.json({
     ok: true,
-    service: 'gol-al-toque-api',
+    service: 'alertagol-api',
     environment: env.nodeEnv,
     database: db.isPostgres ? 'postgresql' : 'sqlite',
     sseClients: sseHub.getStats(),

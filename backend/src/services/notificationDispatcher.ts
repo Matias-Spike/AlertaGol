@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { env } from '../config/env';
 import { db } from '../db/adapter';
 import { MatchEventType, TeamSide } from '../providers/types';
 import { sseHub } from './sseHub';
@@ -22,6 +23,8 @@ interface MatchContextRow {
   id: string;
   league_id: string;
   league_name: string;
+  default_broadcast_pe: string;
+  broadcast_pe: string | null;
   home_team_id: string;
   home_team_name: string;
   away_team_id: string;
@@ -35,15 +38,50 @@ interface SubscriberRow {
   telegram_chat_id: string | null;
   push_enabled: number;
   telegram_enabled: number;
+  quiet_hours_start: string | null;
+  quiet_hours_end: string | null;
+  muted_until: string | null;
 }
 
 const PREF_COLUMN_BY_TYPE: Record<MatchEventType, string> = {
   GOL: 'notify_goal',
+  GOL_ANULADO: 'notify_var',
   INICIO: 'notify_kickoff',
   TARJETA_ROJA: 'notify_red_card',
   MEDIO_TIEMPO: 'notify_halftime',
   FINAL: 'notify_fulltime',
+  RECORDATORIO: 'notify_prematch',
 };
+
+function currentLimaMinutes(): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Lima',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date());
+  const hh = Number(parts.find((p) => p.type === 'hour')?.value ?? 0);
+  const mm = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
+  return hh * 60 + mm;
+}
+
+function parseHhmmToMinutes(hhmm: string | null): number | null {
+  if (!hhmm) return null;
+  const m = hhmm.match(/^(\d{2}):(\d{2})$/);
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+function isInQuietHours(startStr: string | null, endStr: string | null, nowMin: number): boolean {
+  const start = parseHhmmToMinutes(startStr);
+  const end = parseHhmmToMinutes(endStr);
+  if (start === null || end === null || start === end) return false;
+  if (start < end) {
+    return nowMin >= start && nowMin < end;
+  }
+  // Cruza medianoche (ej. 23:00 → 07:00)
+  return nowMin >= start || nowMin < end;
+}
 
 function formatNotificationText(
   match: MatchContextRow,
@@ -51,6 +89,7 @@ function formatNotificationText(
 ): { title: string; body: string; telegramHtml: string } {
   const score = event.scoreSnapshot || `${match.home_score}-${match.away_score}`;
   const minLabel = event.minute ? `${event.minute}'` : '';
+  const channelPe = match.broadcast_pe || match.default_broadcast_pe;
   const eventTeamName =
     event.teamSide === 'HOME'
       ? match.home_team_name
@@ -71,9 +110,19 @@ function formatNotificationText(
       }`;
       break;
     }
+    case 'GOL_ANULADO':
+      title = `📺 VAR: ¡Gol anulado! (${score})`;
+      body = `${match.home_team_name} ${score} ${match.away_team_name}${minLabel ? ` • ${minLabel}` : ''}${
+        event.detail ? ` — ${event.detail}` : ''
+      }`;
+      break;
     case 'INICIO':
       title = `🟢 ¡Inició el partido!`;
-      body = `${match.home_team_name} vs ${match.away_team_name} • ${match.league_name}`;
+      body = `${match.home_team_name} vs ${match.away_team_name} • 📺 ${channelPe}`;
+      break;
+    case 'RECORDATORIO':
+      title = `⏰ ¡En breve juega ${match.home_team_name} vs ${match.away_team_name}!`;
+      body = `${match.league_name} • 📺 Dónde ver: ${channelPe}`;
       break;
     case 'TARJETA_ROJA':
       title = `🟥 ¡Tarjeta Roja para ${eventTeamName || match.league_name}!`;
@@ -91,7 +140,7 @@ function formatNotificationText(
       break;
   }
 
-  if (event.detail && event.type !== 'GOL') {
+  if (event.detail && event.type !== 'GOL' && event.type !== 'GOL_ANULADO' && event.type !== 'RECORDATORIO') {
     body = `${body} — ${event.detail}`;
   }
 
@@ -106,6 +155,7 @@ export async function dispatchMatchEvent(
   const match = await db.queryOne<MatchContextRow>(
     `SELECT
        m.id, m.league_id, l.name AS league_name,
+       l.default_broadcast_pe, m.broadcast_pe,
        m.home_team_id, ht.name AS home_team_name,
        m.away_team_id, at.name AS away_team_name,
        m.home_score, m.away_score
@@ -123,13 +173,15 @@ export async function dispatchMatchEvent(
 
   const prefColumn = PREF_COLUMN_BY_TYPE[event.type];
 
-  // Arquitectura Fan-Out: 1 sola consulta para encontrar todos los suscriptores afectados
   const subscribers = await db.query<SubscriberRow>(
     `SELECT DISTINCT
        u.id,
        u.telegram_chat_id,
        p.push_enabled,
-       p.telegram_enabled
+       p.telegram_enabled,
+       p.quiet_hours_start,
+       p.quiet_hours_end,
+       p.muted_until
      FROM users u
      JOIN user_alert_preferences p ON p.user_id = u.id
      LEFT JOIN user_followed_matches fm ON fm.user_id = u.id AND fm.match_id = $1
@@ -145,7 +197,11 @@ export async function dispatchMatchEvent(
   }
 
   const { title, body, telegramHtml } = formatNotificationText(match, event);
-  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const nowLimaMin = currentLimaMinutes();
+  const appBaseUrl = env.publicUrl || 'https://alertagol.onrender.com';
+  const matchButtonUrl = `${appBaseUrl}/match/${match.id}`;
 
   let notifiedUsers = 0;
   let pushSent = 0;
@@ -162,50 +218,59 @@ export async function dispatchMatchEvent(
         [notifId, sub.id, match.id, event.id, event.type, title, body, nowIso]
       );
 
-      // Si ya existía la notificación para este usuario y evento, no reenviar
       if (inserted.changes === 0) return;
       notifiedUsers++;
+
+      // Respetar silencio temporal (/silenciar) y horario No Molestar
+      const isMuted = Boolean(sub.muted_until && new Date(sub.muted_until).getTime() > nowMs);
+      const isQuiet = isInQuietHours(sub.quiet_hours_start, sub.quiet_hours_end, nowLimaMin);
+      const suppressExternal = isMuted || isQuiet;
 
       let didPush = 0;
       let didTelegram = 0;
 
-      const jobs: Promise<void>[] = [];
+      if (!suppressExternal) {
+        const jobs: Promise<void>[] = [];
 
-      if (Number(sub.push_enabled) === 1) {
-        jobs.push(
-          sendPushToUser(sub.id, {
-            title,
-            body,
-            url: `/match/${match.id}`,
-            tag: `match-${match.id}-${event.type}-${event.minute ?? 'x'}`,
-            data: { matchId: match.id, eventId: event.id, eventType: event.type },
-          }).then((res) => {
-            if (res.sent > 0) {
-              didPush = 1;
-              pushSent += res.sent;
-            }
-          })
-        );
-      }
+        if (Number(sub.push_enabled) === 1) {
+          jobs.push(
+            sendPushToUser(sub.id, {
+              title,
+              body,
+              url: `/match/${match.id}`,
+              tag: `match-${match.id}-${event.type}-${event.minute ?? 'x'}`,
+              data: { matchId: match.id, eventId: event.id, eventType: event.type },
+            }).then((res) => {
+              if (res.sent > 0) {
+                didPush = 1;
+                pushSent += res.sent;
+              }
+            })
+          );
+        }
 
-      if (Number(sub.telegram_enabled) === 1 && sub.telegram_chat_id && isTelegramConfigured()) {
-        jobs.push(
-          sendTelegramMessage(sub.telegram_chat_id, telegramHtml).then((ok) => {
-            if (ok) {
-              didTelegram = 1;
-              telegramSent++;
-            }
-          })
-        );
-      }
+        if (Number(sub.telegram_enabled) === 1 && sub.telegram_chat_id && isTelegramConfigured()) {
+          jobs.push(
+            sendTelegramMessage(sub.telegram_chat_id, telegramHtml, {
+              buttonText: '📊 Ver minuto a minuto',
+              buttonUrl: matchButtonUrl,
+            }).then((ok) => {
+              if (ok) {
+                didTelegram = 1;
+                telegramSent++;
+              }
+            })
+          );
+        }
 
-      await Promise.allSettled(jobs);
+        await Promise.allSettled(jobs);
 
-      if (didPush || didTelegram) {
-        await db.execute(
-          'UPDATE notifications_log SET push_sent = $1, telegram_sent = $2 WHERE id = $3',
-          [didPush, didTelegram, notifId]
-        );
+        if (didPush || didTelegram) {
+          await db.execute(
+            'UPDATE notifications_log SET push_sent = $1, telegram_sent = $2 WHERE id = $3',
+            [didPush, didTelegram, notifId]
+          );
+        }
       }
 
       sseHub.sendToUser(sub.id, 'notification_created', {

@@ -1,5 +1,12 @@
 export type MatchStatus = 'SCHEDULED' | 'LIVE' | 'HALFTIME' | 'FINISHED' | 'POSTPONED';
-export type MatchEventType = 'GOL' | 'INICIO' | 'TARJETA_ROJA' | 'MEDIO_TIEMPO' | 'FINAL';
+export type MatchEventType =
+  | 'GOL'
+  | 'GOL_ANULADO'
+  | 'INICIO'
+  | 'TARJETA_ROJA'
+  | 'MEDIO_TIEMPO'
+  | 'FINAL'
+  | 'RECORDATORIO';
 export type LeagueRegion = 'PERU_SUDAMERICA' | 'EUROPA' | 'SELECCIONES';
 
 export interface UserProfile {
@@ -9,6 +16,7 @@ export interface UserProfile {
   role: 'USER' | 'ADMIN';
   telegramLinked: boolean;
   telegramUsername: string | null;
+  onboardingCompleted: boolean;
   createdAt: string;
 }
 
@@ -18,8 +26,13 @@ export interface AlertPreferences {
   notifyRedCard: boolean;
   notifyHalftime: boolean;
   notifyFulltime: boolean;
+  notifyPrematch: boolean;
+  notifyVar: boolean;
   pushEnabled: boolean;
   telegramEnabled: boolean;
+  quietHoursStart: string | null;
+  quietHoursEnd: string | null;
+  mutedUntil: string | null;
 }
 
 export interface MeResponse {
@@ -91,6 +104,7 @@ export interface MatchItem {
   };
   status: MatchStatus;
   minute: number | null;
+  displayClock: string | null;
   homeScore: number;
   awayScore: number;
   kickoffAt: string;
@@ -112,6 +126,76 @@ export interface MatchEventItem {
   detail: string | null;
   scoreSnapshot: string | null;
   createdAt: string;
+}
+
+export interface StatRow {
+  key: string;
+  label: string;
+  home: string;
+  away: string;
+  homeNum: number;
+  awayNum: number;
+}
+
+export interface LineupPlayer {
+  name: string;
+  jersey: string;
+  position: string;
+  subbedIn: boolean;
+  subbedOut: boolean;
+}
+
+export interface TeamLineup {
+  teamName: string;
+  formation: string | null;
+  starters: LineupPlayer[];
+  bench: LineupPlayer[];
+}
+
+export interface KeyEventItem {
+  id: string;
+  type: 'GOL' | 'GOL_ANULADO' | 'AMARILLA' | 'ROJA' | 'CAMBIO' | 'INICIO' | 'FINAL' | 'OTRO';
+  clock: string;
+  minute: number;
+  teamName: string | null;
+  text: string;
+}
+
+export interface MatchSummaryResponse {
+  available: boolean;
+  stats: StatRow[];
+  lineups: {
+    home: TeamLineup | null;
+    away: TeamLineup | null;
+  };
+  keyEvents: KeyEventItem[];
+}
+
+export interface StandingEntry {
+  rank: number;
+  teamName: string;
+  teamLogo: string | null;
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  gf: number;
+  ga: number;
+  gd: string;
+  points: number;
+  note: string | null;
+}
+
+export interface StandingGroup {
+  name: string;
+  entries: StandingEntry[];
+}
+
+export interface LeagueStandingsResponse {
+  leagueId: string;
+  leagueName: string;
+  available: boolean;
+  groups: StandingGroup[];
 }
 
 export interface NotificationItem {
@@ -219,14 +303,22 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   me: () => request<MeResponse>('/api/auth/me'),
+  completeOnboarding: () => request<MeResponse>('/api/auth/onboarding-complete', { method: 'POST' }),
+  updateProfile: (payload: { displayName?: string; currentPassword?: string; newPassword?: string }) =>
+    request<MeResponse>('/api/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
   updatePreferences: (prefs: Partial<AlertPreferences>) =>
     request<MeResponse>('/api/auth/preferences', {
       method: 'PATCH',
       body: JSON.stringify(prefs),
     }),
 
-  // Catalog
+  // Catalog & Standings
   getLeagues: () => request<{ leagues: League[] }>('/api/leagues'),
+  getLeagueStandings: (leagueId: string) =>
+    request<LeagueStandingsResponse>(`/api/leagues/${leagueId}/standings`),
   getTeams: (q?: string, leagueId?: string) => {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
@@ -247,6 +339,7 @@ export const api = {
   },
   getMatchDetail: (id: string) =>
     request<{ match: MatchItem; events: MatchEventItem[] }>(`/api/matches/${id}`),
+  getMatchSummary: (id: string) => request<MatchSummaryResponse>(`/api/matches/${id}/summary`),
 
   // Favorites
   addFavoriteLeague: (leagueId: string) =>
