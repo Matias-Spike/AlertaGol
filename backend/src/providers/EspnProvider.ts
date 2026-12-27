@@ -161,14 +161,14 @@ function normalizeEvent(leagueId: string, ev: EspnEvent): NormalizedMatch | null
   const status = mapStatus(comp);
   const rawClock = comp.status?.displayClock?.trim() || null;
   const displayClock =
-    status === 'SCHEDULED'
+    status === 'SCHEDULED' || status === 'POSTPONED'
       ? null
       : status === 'HALFTIME'
       ? 'MT'
       : status === 'FINISHED'
       ? 'FIN'
       : rawClock;
-  const minute = status === 'SCHEDULED' ? null : parseMinute(rawClock);
+  const minute = status === 'SCHEDULED' || status === 'POSTPONED' ? null : parseMinute(rawClock);
   const homeScore = Number.parseInt(home.score || '0', 10) || 0;
   const awayScore = Number.parseInt(away.score || '0', 10) || 0;
 

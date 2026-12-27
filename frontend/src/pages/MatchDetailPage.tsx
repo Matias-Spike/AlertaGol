@@ -297,7 +297,11 @@ export function MatchDetailPage() {
           </div>
 
           <div className="flex flex-col items-center gap-1.5">
-            {match.status === 'SCHEDULED' ? (
+            {match.status === 'POSTPONED' ? (
+              <div className="font-display text-lg font-extrabold text-amber-300">
+                Suspendido
+              </div>
+            ) : match.status === 'SCHEDULED' ? (
               <div className="font-display text-2xl font-extrabold text-emerald-300">
                 {formatKickoff(match.kickoffAt)}
               </div>
@@ -323,6 +327,11 @@ export function MatchDetailPage() {
             {match.status === 'FINISHED' && (
               <span className="rounded-full bg-slate-700/70 px-2.5 py-0.5 text-[11px] font-bold text-slate-200">
                 FINAL
+              </span>
+            )}
+            {match.status === 'POSTPONED' && (
+              <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-300 border border-amber-500/30">
+                POSTERGADO
               </span>
             )}
             {match.status === 'SCHEDULED' && (

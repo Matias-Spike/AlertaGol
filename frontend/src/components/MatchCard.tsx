@@ -135,6 +135,11 @@ export function MatchCard({
               FINAL
             </span>
           )}
+          {match.status === 'POSTPONED' && (
+            <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-300 border border-amber-500/30">
+              SUSP.
+            </span>
+          )}
           {match.status === 'SCHEDULED' && (
             <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300 border border-emerald-500/20">
               {formatKickoff(match.kickoffAt)}
@@ -170,9 +175,9 @@ export function MatchCard({
         </div>
 
         <div className="flex flex-col items-center px-2">
-          {match.status === 'SCHEDULED' ? (
+          {match.status === 'SCHEDULED' || match.status === 'POSTPONED' ? (
             <span className="rounded-lg bg-white/5 px-2.5 py-1 text-xs font-bold text-slate-300">
-              VS
+              {match.status === 'POSTPONED' ? 'POST.' : 'VS'}
             </span>
           ) : (
             <div className="font-display flex items-center gap-1.5 text-2xl font-extrabold tracking-tight text-white tabular-nums">
