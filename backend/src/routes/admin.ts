@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { db } from '../db/adapter';
 import { requireAdmin, requireAuth } from '../middleware/auth';
 import { getActiveProviderNames, getLastTick, recordEventAndNotify, runTick } from '../services/matchMonitor';
+import { createPasswordResetCode } from '../services/passwordResetService';
 import { sseHub } from '../services/sseHub';
 
 const router = Router();
@@ -258,6 +259,38 @@ router.delete('/simulator/matches/:id', async (req, res) => {
   }
   sseHub.broadcast('match_updated', { matchId: req.params.id, deleted: true });
   res.json({ ok: true });
+});
+
+const resetCodeSchema = z.object({
+  email: z.string().trim().email('Ingresa un correo válido'),
+});
+
+router.post('/users/reset-code', async (req, res) => {
+  const parsed = resetCodeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Correo inválido' });
+    return;
+  }
+
+  const email = parsed.data.email.toLowerCase();
+  const user = await db.queryOne<{ id: string; email: string; display_name: string }>(
+    'SELECT id, email, display_name FROM users WHERE email = $1',
+    [email]
+  );
+
+  if (!user) {
+    res.status(404).json({ error: 'No existe una cuenta registrada con ese correo.' });
+    return;
+  }
+
+  const { code, expiresAt } = await createPasswordResetCode(user.id, 'ADMIN');
+  res.json({
+    ok: true,
+    email: user.email,
+    displayName: user.display_name,
+    code,
+    expiresAt,
+  });
 });
 
 export default router;

@@ -348,6 +348,19 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  forgotPassword: (email: string) =>
+    request<{ ok: boolean; sentViaTelegram: boolean; message: string }>(
+      '/api/auth/forgot-password',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      }
+    ),
+  resetPassword: (payload: { email: string; code: string; newPassword: string }) =>
+    request<{ token: string } & MeResponse>('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   me: () => request<MeResponse>('/api/auth/me'),
   completeOnboarding: () => request<MeResponse>('/api/auth/onboarding-complete', { method: 'POST' }),
   updateProfile: (payload: { displayName?: string; currentPassword?: string; newPassword?: string }) =>
@@ -493,4 +506,12 @@ export const api = {
     request<{ ok: boolean; deleted: number }>('/api/admin/simulator/matches', { method: 'DELETE' }),
   deleteSimMatch: (id: string) =>
     request<{ ok: boolean }>(`/api/admin/simulator/matches/${id}`, { method: 'DELETE' }),
+  adminCreateResetCode: (email: string) =>
+    request<{ ok: boolean; email: string; displayName: string; code: string; expiresAt: string }>(
+      '/api/admin/users/reset-code',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      }
+    ),
 };

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, Plus, Radio, RefreshCw, Trash2, Tv, Zap } from 'lucide-react';
+import { Copy, ExternalLink, KeyRound, Plus, Radio, RefreshCw, Trash2, Tv, Zap } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   api,
@@ -40,6 +40,15 @@ export function AdminPage() {
   const [newAwayId, setNewAwayId] = useState('team-universitario');
   const [newBroadcastPe, setNewBroadcastPe] = useState('');
   const [newStreamUrl, setNewStreamUrl] = useState('');
+
+  // Ayudar a un usuario a recuperar su contraseña
+  const [resetEmail, setResetEmail] = useState('');
+  const [generatedReset, setGeneratedReset] = useState<{
+    email: string;
+    displayName: string;
+    code: string;
+    expiresAt: string;
+  } | null>(null);
 
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -572,6 +581,71 @@ export function AdminPage() {
           </button>
         </form>
       )}
+
+      {/* Soporte Admin: Generar código temporal de recuperación */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void runAction(async () => {
+            const res = await api.adminCreateResetCode(resetEmail.trim());
+            setGeneratedReset({
+              email: res.email,
+              displayName: res.displayName,
+              code: res.code,
+              expiresAt: res.expiresAt,
+            });
+            setFeedback(`Código temporal generado para ${res.displayName}.`);
+          });
+        }}
+        className="space-y-2.5 rounded-2xl border border-sky-500/30 bg-[#0f172a] p-4"
+      >
+        <div className="flex items-center gap-2 text-sm font-bold text-white">
+          <KeyRound className="h-4 w-4 text-sky-400" />
+          Ayudar a un usuario (Recuperar contraseña)
+        </div>
+        <p className="text-[11px] text-slate-400">
+          Si un vecino no usa Telegram y olvidó su clave, genera un código temporal de un solo uso
+          (15 min) para que él cree su nueva contraseña.
+        </p>
+        <input
+          type="email"
+          required
+          value={resetEmail}
+          onChange={(e) => setResetEmail(e.target.value)}
+          placeholder="Correo del usuario (ej. vecino@correo.com)"
+          className="w-full rounded-xl border border-white/10 bg-[#0b101d] px-3 py-2 text-sm text-white placeholder:text-slate-500"
+        />
+        <button
+          type="submit"
+          disabled={busy}
+          className="w-full rounded-xl border border-sky-500/40 bg-sky-500/15 py-2 text-xs font-bold text-sky-200 hover:bg-sky-500/25"
+        >
+          Generar código temporal (15 min)
+        </button>
+
+        {generatedReset && (
+          <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 space-y-2 text-center">
+            <div className="text-[11px] text-emerald-200">
+              Código para <b>{generatedReset.displayName}</b> ({generatedReset.email})
+            </div>
+            <div className="font-display text-3xl font-extrabold tracking-[0.25em] text-white">
+              {generatedReset.code}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const msg = `Tu código temporal de AlertaGol es: ${generatedReset.code} (válido 15 min). Entra a https://alertagol.onrender.com/auth, toca "¿Olvidaste tu contraseña?" → "Ya tengo un código de 6 dígitos" y crea tu nueva clave.`;
+                navigator.clipboard?.writeText(msg);
+                setFeedback('Mensaje listo copiado para pegar en WhatsApp.');
+              }}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Copiar mensaje para WhatsApp
+            </button>
+          </div>
+        )}
+      </form>
     </div>
   );
 }

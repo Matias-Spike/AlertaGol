@@ -5,7 +5,11 @@ import { z } from 'zod';
 import { env } from '../config/env';
 import { db } from '../db/adapter';
 import { requireAuth, signToken } from '../middleware/auth';
-import { isTelegramConfigured } from '../services/telegramService';
+import {
+  createPasswordResetCode,
+  verifyAndConsumeResetCode,
+} from '../services/passwordResetService';
+import { isTelegramConfigured, sendTelegramMessage } from '../services/telegramService';
 import { isWebPushConfigured } from '../services/webPushService';
 
 const router = Router();
@@ -21,6 +25,16 @@ const registerSchema = z.object({
 const loginSchema = z.object({
   email: z.string().trim().email('Ingresa un correo válido'),
   password: z.string().min(1, 'Ingresa tu contraseña'),
+});
+
+const forgotPasswordSchema = z.object({
+  email: z.string().trim().email('Ingresa un correo válido'),
+});
+
+const resetPasswordSchema = z.object({
+  email: z.string().trim().email('Ingresa un correo válido'),
+  code: z.string().trim().min(6, 'Ingresa el código de 6 dígitos').max(10),
+  newPassword: z.string().min(6, 'La nueva contraseña debe tener al menos 6 caracteres'),
 });
 
 const prefsSchema = z.object({
@@ -221,6 +235,84 @@ router.post('/login', async (req, res) => {
     res.status(401).json({ error: 'Correo o contraseña incorrectos.' });
     return;
   }
+
+  const token = signToken({
+    id: user.id,
+    email: user.email,
+    displayName: user.display_name,
+    role: user.role,
+  });
+  const me = await buildMePayload(user.id);
+  res.json({ token, ...me });
+});
+
+router.post('/forgot-password', async (req, res) => {
+  const parsed = forgotPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Ingresa un correo válido' });
+    return;
+  }
+
+  const email = parsed.data.email.toLowerCase();
+  const user = await db.queryOne<{
+    id: string;
+    telegram_chat_id: string | null;
+  }>('SELECT id, telegram_chat_id FROM users WHERE email = $1', [email]);
+
+  if (user?.telegram_chat_id && isTelegramConfigured()) {
+    const { code } = await createPasswordResetCode(user.id, 'TELEGRAM');
+    const sent = await sendTelegramMessage(
+      user.telegram_chat_id,
+      `🔐 <b>Código de recuperación — AlertaGol</b>\n\nTu código de 6 dígitos es:\n<code>${code}</code>\n\nVálido por 15 minutos. Escríbelo en la app para crear tu nueva contraseña.\n<i>Si no solicitaste este código, ignora este mensaje.</i>`
+    );
+
+    if (sent) {
+      res.json({
+        ok: true,
+        sentViaTelegram: true,
+        message:
+          '¡Listo! Te enviamos un código de 6 dígitos a tu Telegram (@AlertaGolAppBot). Revisa tu chat y escríbelo abajo.',
+      });
+      return;
+    }
+  }
+
+  res.json({
+    ok: true,
+    sentViaTelegram: false,
+    message:
+      'Si tu cuenta tiene Telegram vinculado, revisa @AlertaGolAppBot. Si no usas Telegram, pídele un código temporal al administrador y escríbelo abajo.',
+  });
+});
+
+router.post('/reset-password', async (req, res) => {
+  const parsed = resetPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Datos inválidos' });
+    return;
+  }
+
+  const email = parsed.data.email.toLowerCase();
+  const user = await db.queryOne<{
+    id: string;
+    email: string;
+    display_name: string;
+    role: 'USER' | 'ADMIN';
+  }>('SELECT id, email, display_name, role FROM users WHERE email = $1', [email]);
+
+  if (!user) {
+    res.status(400).json({ error: 'Código incorrecto o vencido. Solicita uno nuevo.' });
+    return;
+  }
+
+  const check = await verifyAndConsumeResetCode(user.id, parsed.data.code);
+  if (!check.ok) {
+    res.status(400).json({ error: check.error || 'Código incorrecto o vencido.' });
+    return;
+  }
+
+  const newHash = await bcrypt.hash(parsed.data.newPassword, 10);
+  await db.execute('UPDATE users SET password_hash = $1 WHERE id = $2', [newHash, user.id]);
 
   const token = signToken({
     id: user.id,
