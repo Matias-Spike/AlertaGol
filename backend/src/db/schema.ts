@@ -186,4 +186,49 @@ export async function initSchema(): Promise<void> {
     );
     console.log(`[Migration] ${purgeKey}: ${res.changes} simulación(es) eliminada(s).`);
   }
+
+  // Migración única para limpiar goles duplicados por corrección de minuto/goleador en ESPN
+  const dedupeGoalsKey = 'dedupe_goal_events_2026_12';
+  const alreadyDeduped = await db.queryOne<{ key: string }>(
+    'SELECT key FROM app_migrations WHERE key = $1',
+    [dedupeGoalsKey]
+  );
+  if (!alreadyDeduped) {
+    const goals = await db.query<{
+      id: string;
+      match_id: string;
+      team_side: string | null;
+      score_snapshot: string | null;
+      created_at: string;
+    }>(
+      `SELECT id, match_id, team_side, score_snapshot, created_at
+       FROM match_events
+       WHERE type = 'GOL' AND team_side IS NOT NULL AND score_snapshot IS NOT NULL`
+    );
+
+    const byKey = new Map<string, typeof goals>();
+    for (const g of goals) {
+      const k = `${g.match_id}|${g.team_side}|${g.score_snapshot}`;
+      const list = byKey.get(k);
+      if (list) list.push(g);
+      else byKey.set(k, [g]);
+    }
+
+    let removed = 0;
+    for (const list of byKey.values()) {
+      if (list.length <= 1) continue;
+      list.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+      // Conservar la fila más reciente (corrección oficial de ESPN) y borrar las sobrantes
+      for (let i = 1; i < list.length; i += 1) {
+        await db.execute('DELETE FROM match_events WHERE id = $1', [list[i].id]);
+        removed += 1;
+      }
+    }
+
+    await db.execute(
+      'INSERT INTO app_migrations (key, applied_at) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING',
+      [dedupeGoalsKey, new Date().toISOString()]
+    );
+    console.log(`[Migration] ${dedupeGoalsKey}: ${removed} gol(es) duplicado(s) eliminado(s).`);
+  }
 }

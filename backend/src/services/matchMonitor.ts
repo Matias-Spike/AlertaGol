@@ -187,6 +187,65 @@ export async function recordEventAndNotify(input: RecordEventInput): Promise<Rec
     };
   }
 
+  // Evitar goles duplicados cuando ESPN corrige el minuto o el goleador del mismo tanto
+  if (input.skipScoreIncrement && input.type === 'GOL' && teamSide && input.scoreSnapshotOverride) {
+    const sameScoreGoal = await db.queryOne<{
+      id: string;
+      match_id: string;
+      type: MatchEventType;
+      team_side: TeamSide;
+      player_name: string | null;
+      assist_name: string | null;
+      minute: number | null;
+      detail: string | null;
+      score_snapshot: string | null;
+      created_at: string;
+    }>(
+      `SELECT id, match_id, type, team_side, player_name, assist_name, minute, detail, score_snapshot, created_at
+       FROM match_events
+       WHERE match_id = $1 AND type = 'GOL' AND team_side = $2 AND score_snapshot = $3
+       LIMIT 1`,
+      [match.id, teamSide, input.scoreSnapshotOverride]
+    );
+
+    if (sameScoreGoal) {
+      const nextPlayer = input.playerName?.trim() || null;
+      const nextDetail = input.detail?.trim() || null;
+      await db.execute(
+        `UPDATE match_events
+         SET minute = COALESCE($1, minute),
+             player_name = COALESCE($2, player_name),
+             detail = COALESCE($3, detail)
+         WHERE id = $4`,
+        [resolvedMinute, nextPlayer, nextDetail, sameScoreGoal.id]
+      );
+      return {
+        created: false,
+        duplicate: true,
+        event: {
+          id: sameScoreGoal.id,
+          matchId: sameScoreGoal.match_id,
+          type: sameScoreGoal.type,
+          teamSide: sameScoreGoal.team_side,
+          playerName: nextPlayer ?? sameScoreGoal.player_name,
+          assistName: sameScoreGoal.assist_name,
+          minute: resolvedMinute ?? sameScoreGoal.minute,
+          detail: nextDetail ?? sameScoreGoal.detail,
+          scoreSnapshot: sameScoreGoal.score_snapshot,
+          createdAt: sameScoreGoal.created_at,
+        },
+        match: {
+          id: match.id,
+          status: match.status,
+          minute: match.minute,
+          homeScore: Number(match.home_score),
+          awayScore: Number(match.away_score),
+        },
+        dispatch: { notifiedUsers: 0, pushSent: 0, telegramSent: 0 },
+      };
+    }
+  }
+
   const eventId = crypto.randomUUID();
   const nowIso = new Date().toISOString();
 

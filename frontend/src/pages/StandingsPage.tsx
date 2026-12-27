@@ -13,6 +13,19 @@ const NO_STANDINGS_IDS = new Set([
   'concacaf.champions',
 ]);
 
+function translateZoneNote(note: string): string {
+  const n = note.trim();
+  const lower = n.toLowerCase();
+  if (lower === 'relegation') return 'Descenso';
+  if (lower.includes('relegation playoff')) return 'Playoff de descenso';
+  if (lower.includes('champions league qualifying')) return 'Clasificación Champions';
+  if (lower.includes('champions league')) return 'Champions League';
+  if (lower.includes('europa league')) return 'Europa League';
+  if (lower.includes('conference league')) return 'Conference League';
+  if (lower.includes('promotion')) return 'Ascenso';
+  return n;
+}
+
 function zoneColor(note: string | null): string | null {
   if (!note) return null;
   const n = note.toLowerCase();
@@ -243,17 +256,17 @@ export function StandingsPage() {
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full text-left text-[11px] sm:text-xs">
                     <thead>
                       <tr className="border-b border-white/5 text-[10px] font-bold uppercase text-slate-400">
-                        <th className="py-2 pl-3 pr-1 w-8">#</th>
-                        <th className="py-2 px-2">Equipo</th>
-                        <th className="py-2 px-1.5 text-center">PJ</th>
-                        <th className="py-2 px-1.5 text-center">G</th>
-                        <th className="py-2 px-1.5 text-center">E</th>
-                        <th className="py-2 px-1.5 text-center">P</th>
-                        <th className="py-2 px-1.5 text-center">DG</th>
-                        <th className="py-2 pl-1.5 pr-3 text-center text-white">PTS</th>
+                        <th className="py-2 pl-2 pr-1 w-6">#</th>
+                        <th className="py-2 px-1 sm:px-2">Equipo</th>
+                        <th className="py-2 px-1 sm:px-1.5 text-center">PJ</th>
+                        <th className="py-2 px-1 sm:px-1.5 text-center">G</th>
+                        <th className="py-2 px-1 sm:px-1.5 text-center">E</th>
+                        <th className="py-2 px-1 sm:px-1.5 text-center">P</th>
+                        <th className="py-2 px-1 sm:px-1.5 text-center">DG</th>
+                        <th className="py-2 pl-1 pr-2.5 sm:pr-3 text-center text-white">PTS</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/5">
@@ -264,40 +277,40 @@ export function StandingsPage() {
                             key={`${row.rank}-${row.teamName}`}
                             className={`border-l-2 hover:bg-white/[0.03] ${zone || 'border-l-transparent'}`}
                           >
-                            <td className="py-2.5 pl-2.5 pr-1 font-bold text-slate-400 tabular-nums">
+                            <td className="py-2.5 pl-1.5 pr-1 font-bold text-slate-400 tabular-nums">
                               {row.rank}
                             </td>
-                            <td className="py-2.5 px-2">
-                              <div className="flex items-center gap-2 min-w-[140px]">
+                            <td className="py-2.5 px-1 sm:px-2">
+                              <div className="flex items-center gap-1.5 sm:gap-2 max-w-[118px] sm:max-w-none">
                                 {row.teamLogo ? (
                                   <img
                                     src={row.teamLogo}
                                     alt={row.teamName}
-                                    className="h-5 w-5 shrink-0 object-contain"
+                                    className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 object-contain"
                                     loading="lazy"
                                   />
                                 ) : (
-                                  <span className="h-5 w-5 shrink-0 rounded bg-white/10" />
+                                  <span className="h-4 w-4 sm:h-5 sm:w-5 shrink-0 rounded bg-white/10" />
                                 )}
                                 <span className="truncate font-semibold text-white">{row.teamName}</span>
                               </div>
                             </td>
-                            <td className="py-2.5 px-1.5 text-center text-slate-300 tabular-nums">
+                            <td className="py-2.5 px-1 sm:px-1.5 text-center text-slate-300 tabular-nums">
                               {row.played}
                             </td>
-                            <td className="py-2.5 px-1.5 text-center text-emerald-300/90 tabular-nums">
+                            <td className="py-2.5 px-1 sm:px-1.5 text-center text-emerald-300/90 tabular-nums">
                               {row.wins}
                             </td>
-                            <td className="py-2.5 px-1.5 text-center text-slate-400 tabular-nums">
+                            <td className="py-2.5 px-1 sm:px-1.5 text-center text-slate-400 tabular-nums">
                               {row.draws}
                             </td>
-                            <td className="py-2.5 px-1.5 text-center text-rose-300/80 tabular-nums">
+                            <td className="py-2.5 px-1 sm:px-1.5 text-center text-rose-300/80 tabular-nums">
                               {row.losses}
                             </td>
-                            <td className="py-2.5 px-1.5 text-center text-slate-300 tabular-nums">
+                            <td className="py-2.5 px-1 sm:px-1.5 text-center text-slate-300 tabular-nums">
                               {row.gd}
                             </td>
-                            <td className="py-2.5 pl-1.5 pr-3 text-center font-extrabold text-white tabular-nums">
+                            <td className="py-2.5 pl-1 pr-2.5 sm:pr-3 text-center font-extrabold text-white tabular-nums">
                               {row.points}
                             </td>
                           </tr>
@@ -322,7 +335,7 @@ export function StandingsPage() {
                       return (
                         <span key={note} className="inline-flex items-center gap-1.5">
                           <span className={`h-2 w-2 rounded-full ${dotClass}`} />
-                          {note}
+                          {translateZoneNote(note)}
                         </span>
                       );
                     })}

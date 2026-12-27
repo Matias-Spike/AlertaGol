@@ -174,7 +174,10 @@ function translateKeyEventText(
 
   // Goles: mostrar goleador y asistencia si viene en el texto largo
   if (type === 'GOL') {
-    const scorer = shortText.replace(/\s*(Goal|Penalty - Scored|Own Goal)\s*/gi, '').trim();
+    const scorer = shortText
+      .replace(/\s*(Goal|Penalty - Scored|Own Goal)\s*/gi, '')
+      .replace(/\s*-\s*(Header|Penalty|Own Goal|Free[- ]?Kick|Right[- ]?footed.*|Left[- ]?footed.*)$/i, '')
+      .trim();
     const assistMatch = longText.match(/Assisted by ([^.]+?)(?:\s+with\s+|\s+following\s+|\.)/i);
     const assist = assistMatch ? ` (asist. ${assistMatch[1].trim()})` : '';
     const extra = /own goal/i.test(typeText)
@@ -241,6 +244,8 @@ export async function getMatchSummary(
         events?: Array<{
           gameResult?: string;
           score?: string;
+          homeTeamScore?: string;
+          awayTeamScore?: string;
           atVs?: string;
           gameDate?: string;
           leagueName?: string;
@@ -354,12 +359,23 @@ export async function getMatchSummary(
         .map((e) => {
           const resRaw = (e.gameResult || '').toUpperCase();
           const result: 'W' | 'D' | 'L' = resRaw === 'W' ? 'W' : resRaw === 'L' ? 'L' : 'D';
+          const isHome = e.atVs !== '@';
+          const hasBothScores =
+            e.homeTeamScore !== undefined &&
+            e.awayTeamScore !== undefined &&
+            e.homeTeamScore !== '' &&
+            e.awayTeamScore !== '';
+          const score = hasBothScores
+            ? isHome
+              ? `${e.homeTeamScore}-${e.awayTeamScore}`
+              : `${e.awayTeamScore}-${e.homeTeamScore}`
+            : e.score || '-';
           return {
             result,
-            score: e.score || '-',
+            score,
             opponentName: e.opponent?.displayName || 'Rival',
             opponentAbbr: e.opponent?.abbreviation || '',
-            isHome: e.atVs !== '@',
+            isHome,
             date: e.gameDate || '',
             leagueName: e.leagueName || '',
           };

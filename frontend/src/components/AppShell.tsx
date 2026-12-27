@@ -85,6 +85,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
             <Link
               to={user ? '/profile' : '/auth'}
+              aria-label={user ? 'Mi perfil' : 'Iniciar sesión'}
+              title={user ? user.displayName : 'Ingresar'}
               className="flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-semibold text-slate-200 transition hover:bg-white/10"
             >
               <User className="h-4 w-4 text-emerald-400" />

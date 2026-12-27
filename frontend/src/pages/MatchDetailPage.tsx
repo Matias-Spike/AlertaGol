@@ -655,7 +655,7 @@ export function MatchDetailPage() {
                     className="flex items-start gap-2.5 rounded-xl bg-white/[0.03] px-3 py-2 text-xs"
                   >
                     <span className="shrink-0 w-9 font-bold text-emerald-300 tabular-nums">
-                      {ke.clock || '-'}
+                      {ke.clock || ''}
                     </span>
                     <span className="shrink-0">{KEY_EVENT_ICON[ke.type]}</span>
                     <div className="min-w-0">
@@ -699,9 +699,9 @@ export function MatchDetailPage() {
                 </span>
               </div>
               {summary!.stats.map((s) => {
-                const total = s.homeNum + s.awayNum || 1;
-                const homePct = Math.round((s.homeNum / total) * 100);
-                const awayPct = 100 - homePct;
+                const rawTotal = s.homeNum + s.awayNum;
+                const homePct = rawTotal > 0 ? Math.round((s.homeNum / rawTotal) * 100) : 0;
+                const awayPct = rawTotal > 0 ? 100 - homePct : 0;
                 return (
                   <div key={s.key} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs font-bold">

@@ -113,7 +113,7 @@ export function GlobalSearchModal({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar equipo, partido o liga (ej. Alianza, Real Madrid, Champions)..."
-            className="flex-1 bg-transparent text-sm text-white placeholder:text-slate-500 focus:outline-none"
+            className="min-w-0 w-full flex-1 bg-transparent text-sm text-white placeholder:text-slate-500 focus:outline-none"
           />
           <button
             type="button"

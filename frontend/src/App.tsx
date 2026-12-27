@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { AuthProvider } from './context/AuthContext';
 import { LiveProvider } from './context/LiveContext';
@@ -13,11 +14,20 @@ import { StandingsPage } from './pages/StandingsPage';
 import { TeamPage } from './pages/TeamPage';
 import { UpcomingPage } from './pages/UpcomingPage';
 
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
 export default function App() {
   return (
     <AuthProvider>
       <LiveProvider>
         <BrowserRouter>
+          <ScrollToTop />
           <AppShell>
             <Routes>
               <Route path="/" element={<LivePage />} />

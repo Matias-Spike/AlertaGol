@@ -15,8 +15,10 @@ function positionDepth(posRaw: string): number {
 
 function positionLane(posRaw: string): number {
   const p = posRaw.toUpperCase();
-  if (p.endsWith('-L') || p === 'LB' || p === 'LM' || p === 'LW' || p === 'LWB') return -1;
-  if (p.endsWith('-R') || p === 'RB' || p === 'RM' || p === 'RW' || p === 'RWB') return 1;
+  if (p === 'LB' || p === 'LWB' || p === 'LM' || p === 'LW') return -2;
+  if (p.endsWith('-L')) return -1;
+  if (p === 'RB' || p === 'RWB' || p === 'RM' || p === 'RW') return 2;
+  if (p.endsWith('-R')) return 1;
   return 0;
 }
 
