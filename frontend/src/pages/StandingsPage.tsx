@@ -123,7 +123,7 @@ export function StandingsPage() {
       {/* Filtro por región + selector horizontal de ligas */}
       <RegionPills value={region} onChange={setRegion} />
 
-      <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+      <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar scroll-strip">
         {visibleLeagues.map((l) => {
           const active = l.id === leagueId;
           return (

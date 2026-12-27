@@ -37,6 +37,9 @@ export function TeamPage() {
 
   useEffect(() => {
     setLoading(true);
+  }, [id]);
+
+  useEffect(() => {
     void load();
   }, [load, liveVersion]);
 
@@ -123,7 +126,7 @@ export function TeamPage() {
       <section className="rounded-3xl border border-white/10 bg-gradient-to-b from-[#131c30] to-[#0f172a] p-5">
         <div className="flex flex-col items-center text-center gap-3 sm:flex-row sm:text-left sm:justify-between">
           <div className="flex flex-col items-center gap-3 sm:flex-row min-w-0">
-            <div className="scale-125 sm:mr-2">
+            <div className="shrink-0">
               <TeamBadge
                 name={team.name}
                 shortName={team.shortName}

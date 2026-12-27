@@ -163,33 +163,33 @@ export function MatchCard({
       </div>
 
       {/* Equipos y Marcador */}
-      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
           <TeamBadge
             name={match.homeTeam.name}
             shortName={match.homeTeam.shortName}
             color={match.homeTeam.badgeColor}
             logoUrl={match.homeTeam.logoUrl}
           />
-          <span className="truncate text-sm font-bold text-white">{match.homeTeam.name}</span>
+          <span className="truncate text-xs sm:text-sm font-bold text-white">{match.homeTeam.name}</span>
         </div>
 
-        <div className="flex flex-col items-center px-2">
+        <div className="flex flex-col items-center px-1 sm:px-2">
           {match.status === 'SCHEDULED' || match.status === 'POSTPONED' ? (
-            <span className="rounded-lg bg-white/5 px-2.5 py-1 text-xs font-bold text-slate-300">
+            <span className="rounded-lg bg-white/5 px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-bold text-slate-300">
               {match.status === 'POSTPONED' ? 'POST.' : 'VS'}
             </span>
           ) : (
-            <div className="font-display flex items-center gap-1.5 text-2xl font-extrabold tracking-tight text-white tabular-nums">
+            <div className="font-display flex items-center gap-1 sm:gap-1.5 text-xl sm:text-2xl font-extrabold tracking-tight text-white tabular-nums">
               <span>{match.homeScore}</span>
-              <span className="text-slate-500 text-lg">-</span>
+              <span className="text-slate-500 text-base sm:text-lg">-</span>
               <span>{match.awayScore}</span>
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 min-w-0">
-          <span className="truncate text-right text-sm font-bold text-white">{match.awayTeam.name}</span>
+        <div className="flex items-center justify-end gap-1.5 sm:gap-2.5 min-w-0">
+          <span className="truncate text-right text-xs sm:text-sm font-bold text-white">{match.awayTeam.name}</span>
           <TeamBadge
             name={match.awayTeam.name}
             shortName={match.awayTeam.shortName}

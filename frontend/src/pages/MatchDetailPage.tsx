@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
@@ -263,13 +263,22 @@ export function MatchDetailPage() {
     void load();
   }, [load, liveVersion]);
 
+  const loadedSummaryIdRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!id) return;
-    setSummaryLoading(true);
+    const isNewMatch = loadedSummaryIdRef.current !== id;
+    if (isNewMatch) {
+      loadedSummaryIdRef.current = id;
+      setSummaryLoading(true);
+      setSummary(null);
+    }
     api
       .getMatchSummary(id)
       .then((res) => setSummary(res))
-      .catch(() => setSummary(null))
+      .catch(() => {
+        if (isNewMatch) setSummary(null);
+      })
       .finally(() => setSummaryLoading(false));
   }, [id, liveVersion]);
 
@@ -392,7 +401,7 @@ export function MatchDetailPage() {
           )}
         </div>
 
-        <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+        <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-start gap-3">
           <Link
             to={`/team/${match.homeTeam.id}`}
             className="flex flex-col items-center text-center gap-2 rounded-2xl p-1 transition hover:bg-white/5"
@@ -406,7 +415,7 @@ export function MatchDetailPage() {
             <span className="text-sm font-bold text-white leading-tight">{match.homeTeam.name}</span>
           </Link>
 
-          <div className="flex flex-col items-center gap-1.5">
+          <div className="flex flex-col items-center gap-1.5 pt-1">
             {match.status === 'POSTPONED' ? (
               <div className="font-display text-lg font-extrabold text-amber-300">
                 Suspendido

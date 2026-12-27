@@ -20,34 +20,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ];
 
   return (
-    <div className="min-h-screen bg-[#090d16] text-slate-100 flex flex-col">
+    <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-[#090d16] text-slate-100 flex flex-col">
       {/* Header superior fijo */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#090d16]/90 backdrop-blur-xl safe-top">
-        <div className="mx-auto flex max-w-2xl items-center justify-between px-4 pb-3 pt-1">
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-emerald-600 text-slate-950 shadow-lg shadow-emerald-500/25">
-              <span className="text-lg font-extrabold leading-none">A</span>
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#090d16]/95 backdrop-blur-sm transform-gpu safe-top">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-2 px-3 sm:px-4 pb-2.5 pt-1">
+          <Link to="/" className="flex items-center gap-2 shrink-0 min-w-0">
+            <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-emerald-600 text-slate-950 shadow-lg shadow-emerald-500/25">
+              <span className="text-base sm:text-lg font-extrabold leading-none">A</span>
             </div>
-            <div>
-              <div className="font-display text-base font-extrabold tracking-tight text-white leading-tight">
+            <div className="min-w-0">
+              <div className="font-display text-sm sm:text-base font-extrabold tracking-tight text-white leading-tight">
                 AlertaGol
               </div>
-              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
+              <div className="flex items-center gap-1 text-[10px] sm:text-[11px] font-medium text-slate-400 whitespace-nowrap">
                 <span
-                  className={`h-1.5 w-1.5 rounded-full ${
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                     connected ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-amber-400'
                   }`}
                 />
-                {connected ? 'Tiempo real activo' : 'Reconectando...'}
+                {connected ? (
+                  <>
+                    <span className="hidden min-[390px]:inline">Tiempo real activo</span>
+                    <span className="min-[390px]:hidden">En vivo</span>
+                  </>
+                ) : (
+                  'Reconectando...'
+                )}
               </div>
             </div>
           </Link>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-200 transition hover:bg-white/10"
+              className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-200 transition hover:bg-white/10"
               title="Buscar equipo, partido o liga"
               aria-label="Buscar equipo, partido o liga"
             >
@@ -56,7 +63,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={toggleSound}
-              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition ${
+              className={`flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl border transition ${
                 soundEnabled
                   ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                   : 'border-white/10 bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white'
@@ -68,7 +75,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
             <Link
               to="/standings"
-              className="flex h-9 items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10"
+              className="flex h-8 sm:h-9 items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-2 sm:px-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10"
               title="Tablas de posiciones"
             >
               <Table2 className="h-4 w-4 text-emerald-400" />
@@ -77,17 +84,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {user?.role === 'ADMIN' && (
               <Link
                 to="/admin"
-                className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
+                className="flex h-8 sm:h-9 items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-2 sm:px-3 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
               >
                 <Radio className="h-3.5 w-3.5" />
-                Simulador
+                <span className="hidden sm:inline">Simulador</span>
               </Link>
             )}
             <Link
               to={user ? '/profile' : '/auth'}
               aria-label={user ? 'Mi perfil' : 'Iniciar sesión'}
               title={user ? user.displayName : 'Ingresar'}
-              className="flex h-9 items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-semibold text-slate-200 transition hover:bg-white/10"
+              className="flex h-8 sm:h-9 items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-2 sm:px-3 text-xs font-semibold text-slate-200 transition hover:bg-white/10"
             >
               <User className="h-4 w-4 text-emerald-400" />
               <span className="hidden sm:inline">{user ? user.displayName.split(' ')[0] : 'Ingresar'}</span>
@@ -139,7 +146,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Navegación inferior fija (Mobile-First) */}
       <OnboardingModal />
       <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#0b101d]/95 backdrop-blur-xl safe-bottom">
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#0b101d] transform-gpu safe-bottom">
         <div className="mx-auto grid max-w-2xl grid-cols-4 px-2 pt-2">
           {navItems.map((item) => {
             const Icon = item.icon;

@@ -18,7 +18,7 @@ export function RegionPills({
   onChange: (val: RegionFilter) => void;
 }) {
   return (
-    <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+    <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar scroll-strip">
       {OPTIONS.map((opt) => {
         const active = value === opt.value;
         return (

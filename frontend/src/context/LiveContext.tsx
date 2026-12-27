@@ -48,6 +48,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   });
   const soundEnabledRef = useRef(soundEnabled);
   const toastTimerRef = useRef<number | null>(null);
+  const flashTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
@@ -76,20 +77,18 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     es.addEventListener('connected', () => setConnected(true));
     es.onerror = () => setConnected(false);
 
-    es.addEventListener('match_updated', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data) as { matchId?: string };
-        if (data.matchId) setLastUpdatedMatchId(data.matchId);
-      } catch {
-        // ignore
-      }
+    es.addEventListener('match_updated', () => {
       setLiveVersion((v) => v + 1);
     });
 
     es.addEventListener('match_event', (ev) => {
       try {
         const data = JSON.parse((ev as MessageEvent).data) as { matchId?: string };
-        if (data.matchId) setLastUpdatedMatchId(data.matchId);
+        if (data.matchId) {
+          setLastUpdatedMatchId(data.matchId);
+          if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+          flashTimerRef.current = window.setTimeout(() => setLastUpdatedMatchId(null), 3000);
+        }
       } catch {
         // ignore
       }
@@ -126,6 +125,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     return () => {
       es.close();
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
     };
   }, [user?.id, setUnreadCount]);
 

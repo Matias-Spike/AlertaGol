@@ -71,7 +71,7 @@ export function UpcomingPage() {
       </div>
 
       {/* Una sola fila horizontal limpia */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+      <div className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar scroll-strip">
         {AGENDA_TABS.map((t) => {
           const active = filter === t.id;
           return (
