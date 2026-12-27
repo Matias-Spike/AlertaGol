@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BellRing, Check, Search, Star } from 'lucide-react';
+import { BellRing, Check, ExternalLink, Search, Send, Star } from 'lucide-react';
 import { api, Team } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { usePushNotifications } from '../hooks/usePushNotifications';
@@ -27,6 +27,7 @@ export function OnboardingModal() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [query, setQuery] = useState('');
   const [msg, setMsg] = useState('');
+  const [tgBusy, setTgBusy] = useState(false);
 
   useEffect(() => {
     if (!user || user.onboardingCompleted) return;
@@ -41,6 +42,23 @@ export function OnboardingModal() {
 
   const finish = async () => {
     await completeOnboarding();
+  };
+
+  const handleLinkTelegram = async () => {
+    setTgBusy(true);
+    try {
+      const data = await api.createTelegramLinkToken();
+      if (data.deepLink) {
+        window.open(data.deepLink, '_blank', 'noopener,noreferrer');
+        setMsg(`Se abrió @${data.botUsername}. Pulsa "Iniciar" en Telegram para vincular tu cuenta.`);
+      } else {
+        setMsg(`Envía el comando ${data.command} al bot de Telegram.`);
+      }
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'No se pudo generar el enlace de Telegram.');
+    } finally {
+      setTgBusy(false);
+    }
   };
 
   return (
@@ -120,10 +138,10 @@ export function OnboardingModal() {
             <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-xs text-slate-300 space-y-2">
               <div className="flex items-center gap-2 text-sm font-bold text-white">
                 <BellRing className="h-5 w-5 text-emerald-400" />
-                Web Push + Telegram (@AlertaGolAppBot)
+                Doble canal en tu celular
               </div>
               <p>
-                Recibe goles, tarjetas rojas, VAR y recordatorios 30 min antes directamente en tu celular.
+                Recibe goles, tarjetas rojas, VAR y recordatorios 30 min antes por Web Push y/o Telegram.
               </p>
             </div>
 
@@ -142,6 +160,19 @@ export function OnboardingModal() {
                 className="w-full rounded-xl border border-emerald-500/40 bg-emerald-500/15 py-2.5 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25"
               >
                 {push.busy ? 'Activando...' : 'Activar alertas Web Push ahora'}
+              </button>
+            )}
+
+            {!user.telegramLinked && (
+              <button
+                type="button"
+                disabled={tgBusy}
+                onClick={() => void handleLinkTelegram()}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 py-2.5 text-xs font-bold text-sky-200 hover:bg-sky-500/25"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {tgBusy ? 'Generando enlace...' : 'Vincular Telegram (@AlertaGolAppBot)'}
+                <ExternalLink className="h-3.5 w-3.5" />
               </button>
             )}
 

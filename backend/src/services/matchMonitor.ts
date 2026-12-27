@@ -536,6 +536,149 @@ async function sendPrematchReminders(): Promise<{ eventsDetected: number; notifi
   return { eventsDetected, notificationsSent };
 }
 
+async function reconcileStaleEspnMatches(seenMatchIds: Set<string>): Promise<number> {
+  const twoHoursAgoIso = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+  const candidates = await db.query<{
+    id: string;
+    league_id: string;
+    status: MatchStatus;
+    kickoff_at: string;
+    home_score: number;
+    away_score: number;
+  }>(
+    `SELECT id, league_id, status, kickoff_at, home_score, away_score
+     FROM matches
+     WHERE provider = 'ESPN'
+       AND (
+         status IN ('LIVE', 'HALFTIME')
+         OR (status = 'SCHEDULED' AND kickoff_at < $1)
+       )
+     LIMIT 15`,
+    [twoHoursAgoIso]
+  );
+
+  let reconciled = 0;
+  const nowMs = Date.now();
+
+  for (const row of candidates) {
+    if (seenMatchIds.has(row.id)) continue;
+    if (!row.id.startsWith('espn:')) continue;
+
+    const league = LEAGUES_CATALOG.find((l) => l.id === row.league_id);
+    if (!league) continue;
+
+    const espnId = row.id.slice(5);
+    const kickoffMs = new Date(row.kickoff_at).getTime();
+    const ageHours = (nowMs - kickoffMs) / (60 * 60 * 1000);
+    let updatedFromSummary = false;
+
+    try {
+      const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${league.espnSlug}/summary?event=${espnId}`;
+      const res = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          header?: {
+            competitions?: Array<{
+              status?: {
+                displayClock?: string;
+                type?: { name?: string; state?: string; completed?: boolean; shortDetail?: string };
+              };
+              competitors?: Array<{ homeAway?: 'home' | 'away'; score?: string }>;
+            }>;
+          };
+        };
+        const comp = json.header?.competitions?.[0];
+        if (comp) {
+          const st = comp.status?.type;
+          const state = (st?.state || '').toLowerCase();
+          const name = (st?.name || '').toUpperCase();
+          const detail = (st?.shortDetail || '').toUpperCase();
+
+          let nextStatus: MatchStatus = row.status;
+          if (name.includes('POSTPONED') || name.includes('CANCELED') || name.includes('SUSPENDED')) {
+            nextStatus = 'POSTPONED';
+          } else if (state === 'post' || st?.completed) {
+            nextStatus = 'FINISHED';
+          } else if (name === 'STATUS_HALFTIME' || detail === 'HT') {
+            nextStatus = 'HALFTIME';
+          } else if (state === 'in') {
+            nextStatus = 'LIVE';
+          }
+
+          const home = comp.competitors?.find((c) => c.homeAway === 'home');
+          const away = comp.competitors?.find((c) => c.homeAway === 'away');
+          const nextHome = home?.score !== undefined ? Number.parseInt(home.score, 10) || 0 : Number(row.home_score);
+          const nextAway = away?.score !== undefined ? Number.parseInt(away.score, 10) || 0 : Number(row.away_score);
+          const nextClock =
+            nextStatus === 'FINISHED'
+              ? 'FIN'
+              : nextStatus === 'HALFTIME'
+              ? 'MT'
+              : nextStatus === 'SCHEDULED'
+              ? null
+              : comp.status?.displayClock || null;
+
+          if (
+            nextStatus !== row.status ||
+            nextHome !== Number(row.home_score) ||
+            nextAway !== Number(row.away_score)
+          ) {
+            const nowIso = new Date().toISOString();
+            await db.execute(
+              `UPDATE matches
+               SET status = $1, display_clock = $2, home_score = $3, away_score = $4, last_synced_at = $5
+               WHERE id = $6`,
+              [nextStatus, nextClock, nextHome, nextAway, nowIso, row.id]
+            );
+            // Si fue un partido viejo (> 3h desde kickoff), cerrar silenciosamente sin spam tardío
+            if (ageHours <= 3 && nextStatus === 'FINISHED' && row.status !== 'FINISHED') {
+              await recordEventAndNotify({
+                matchId: row.id,
+                type: 'FINAL',
+                minute: 90,
+                detail: 'Final del partido',
+                eventKeyOverride: `${row.id}:STATUS:FINAL`,
+                scoreSnapshotOverride: `${nextHome}-${nextAway}`,
+                skipScoreIncrement: true,
+                silent: false,
+              });
+            }
+            sseHub.broadcast('match_updated', {
+              matchId: row.id,
+              status: nextStatus,
+              displayClock: nextClock,
+              homeScore: nextHome,
+              awayScore: nextAway,
+              lastSyncedAt: nowIso,
+            });
+            reconciled++;
+          }
+          updatedFromSummary = true;
+        }
+      }
+    } catch {
+      // Fallback abajo si lleva más de 6h atascado
+    }
+
+    if (!updatedFromSummary && ageHours > 6 && (row.status === 'LIVE' || row.status === 'HALFTIME')) {
+      const nowIso = new Date().toISOString();
+      await db.execute(
+        `UPDATE matches SET status = 'FINISHED', display_clock = 'FIN', last_synced_at = $1 WHERE id = $2`,
+        [nowIso, row.id]
+      );
+      reconciled++;
+    }
+  }
+
+  if (reconciled > 0) {
+    console.log(`[Monitor] Reconciliados ${reconciled} partido(s) huérfano(s) de ESPN.`);
+  }
+  return reconciled;
+}
+
 async function runMaintenanceCleanupIfNeeded(): Promise<void> {
   if (Date.now() - lastCleanupAt < CLEANUP_INTERVAL_MS) return;
   lastCleanupAt = Date.now();
@@ -602,9 +745,11 @@ export async function runTick(
       if (shouldSyncAgenda) {
         syncType = 'AGENDA';
         const allLeagueIds = LEAGUES_CATALOG.map((l) => l.id);
+        const seenMatchIds = new Set<string>();
         for (const provider of externalProviders) {
           const agenda = await provider.fetchAgenda(allLeagueIds);
           for (const norm of agenda) {
+            seenMatchIds.add(norm.id);
             const out = await syncExternalMatch(norm);
             matchesSynced++;
             if (out.createdMatch) matchesCreated++;
@@ -612,6 +757,7 @@ export async function runTick(
             notificationsSent += out.notificationsSent;
           }
         }
+        await reconcileStaleEspnMatches(seenMatchIds);
         lastAgendaSyncAt = Date.now();
       } else if (activeLeagueRows.length > 0) {
         syncType = 'LIVE';

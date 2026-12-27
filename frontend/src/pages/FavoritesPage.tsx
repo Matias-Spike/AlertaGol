@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Search, Star, Trophy } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api, League, MatchItem, Team } from '../api/client';
-import { MatchCard, TeamBadge } from '../components/MatchCard';
+import { LeagueMatchGroups } from '../components/LeagueMatchGroup';
+import { TeamBadge } from '../components/MatchCard';
 import { useAuth } from '../context/AuthContext';
 import { useLive } from '../context/LiveContext';
 
 type SubTab = 'matches' | 'teams' | 'leagues';
+type MatchScope = 'active' | 'finished' | 'all';
 
 const REGION_LABEL: Record<string, string> = {
   PERU_SUDAMERICA: 'Perú y Sudamérica',
@@ -19,21 +21,31 @@ export function FavoritesPage() {
     user,
     favoriteLeagueIds,
     favoriteTeamIds,
+    followedMatchIds,
     toggleFavoriteLeague,
     toggleFavoriteTeam,
   } = useAuth();
   const { liveVersion } = useLive();
 
   const [subTab, setSubTab] = useState<SubTab>('matches');
+  const [matchScope, setMatchScope] = useState<MatchScope>('active');
   const [matches, setMatches] = useState<MatchItem[]>([]);
+  const [loadingMatches, setLoadingMatches] = useState(true);
   const [teams, setTeams] = useState<Team[]>([]);
   const [leagues, setLeagues] = useState<League[]>([]);
   const [teamQuery, setTeamQuery] = useState('');
 
+  const hasAnyFavorite =
+    favoriteTeamIds.size > 0 || favoriteLeagueIds.size > 0 || followedMatchIds.size > 0;
+
   const loadMatches = useCallback(async () => {
     if (!user) return;
-    const res = await api.getMatches({ tab: 'favorites' });
-    setMatches(res.matches);
+    try {
+      const res = await api.getMatches({ tab: 'favorites' });
+      setMatches(res.matches);
+    } finally {
+      setLoadingMatches(false);
+    }
   }, [user]);
 
   useEffect(() => {
@@ -51,6 +63,16 @@ export function FavoritesPage() {
     }, 150);
     return () => window.clearTimeout(t);
   }, [teamQuery]);
+
+  const filteredMatches = useMemo(() => {
+    if (matchScope === 'all') return matches;
+    if (matchScope === 'finished') {
+      return matches.filter((m) => m.status === 'FINISHED' || m.status === 'POSTPONED');
+    }
+    return matches.filter(
+      (m) => m.status === 'LIVE' || m.status === 'HALFTIME' || m.status === 'SCHEDULED'
+    );
+  }, [matches, matchScope]);
 
   if (!user) {
     return (
@@ -106,7 +128,36 @@ export function FavoritesPage() {
 
       {subTab === 'matches' && (
         <div className="space-y-3">
-          {matches.length === 0 ? (
+          {hasAnyFavorite && (
+            <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-[#111827] p-1">
+              {(
+                [
+                  { id: 'active', label: 'Vivo y Próximos' },
+                  { id: 'finished', label: 'Finalizados' },
+                  { id: 'all', label: 'Todos' },
+                ] as Array<{ id: MatchScope; label: string }>
+              ).map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setMatchScope(s.id)}
+                  className={`rounded-lg py-1.5 text-[11px] font-bold transition ${
+                    matchScope === s.id ? 'bg-white/15 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {loadingMatches ? (
+            <div className="space-y-3">
+              {[1, 2].map((i) => (
+                <div key={i} className="h-28 animate-pulse rounded-2xl bg-white/5" />
+              ))}
+            </div>
+          ) : !hasAnyFavorite ? (
             <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-8 text-center">
               <p className="text-sm font-semibold text-slate-200">Aún no sigues equipos ni partidos</p>
               <p className="mt-1 text-xs text-slate-400">
@@ -120,8 +171,31 @@ export function FavoritesPage() {
                 Elegir equipos favoritos
               </button>
             </div>
+          ) : filteredMatches.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-8 text-center">
+              <p className="text-sm font-semibold text-slate-200">
+                Tus equipos favoritos no tienen partidos en este filtro
+              </p>
+              <div className="mt-4 flex justify-center gap-2">
+                {matchScope !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setMatchScope('all')}
+                    className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950"
+                  >
+                    Ver todos
+                  </button>
+                )}
+                <Link
+                  to="/upcoming"
+                  className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-white"
+                >
+                  Explorar agenda
+                </Link>
+              </div>
+            </div>
           ) : (
-            matches.map((match) => <MatchCard key={match.id} match={match} onChanged={loadMatches} />)
+            <LeagueMatchGroups matches={filteredMatches} onChanged={loadMatches} />
           )}
         </div>
       )}

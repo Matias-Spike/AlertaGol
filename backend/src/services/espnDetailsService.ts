@@ -71,7 +71,7 @@ export interface LeagueStandingsResponse {
 }
 
 const STAT_ORDER: Array<{ name: string; label: string }> = [
-  { name: 'possessionPct', label: 'Posesión (%)' },
+  { name: 'possessionPct', label: 'Posesión' },
   { name: 'totalShots', label: 'Remates totales' },
   { name: 'shotsOnTarget', label: 'Remates al arco' },
   { name: 'wonCorners', label: 'Córners' },
@@ -97,15 +97,65 @@ function parseMinuteNumber(clock: string): number {
 }
 
 function classifyKeyEvent(typeText: string): KeyEventItem['type'] {
-  const t = typeText.toLowerCase();
+  const t = typeText.toLowerCase().trim();
+  if (!t || t.includes('delay')) return 'OTRO';
   if (t.includes('disallowed') || t.includes('var')) return 'GOL_ANULADO';
   if (t.includes('goal') || t.includes('penalty - scored')) return 'GOL';
   if (t.includes('yellow')) return 'AMARILLA';
   if (t.includes('red')) return 'ROJA';
   if (t.includes('substitution')) return 'CAMBIO';
-  if (t.includes('kickoff')) return 'INICIO';
-  if (t.includes('full time') || t.includes('end')) return 'FINAL';
+  if (t === 'kickoff' || t.startsWith('kickoff')) return 'INICIO';
+  if (t === 'full time' || t === 'end regular time' || t === 'final whistle') return 'FINAL';
   return 'OTRO';
+}
+
+function translateKeyEventText(
+  shortText: string,
+  longText: string,
+  typeText: string,
+  type: KeyEventItem['type']
+): string {
+  if (type === 'FINAL') return 'Final del partido';
+  if (type === 'INICIO') return 'Inicio del partido';
+
+  // Cambios: extraer "X entra por Y" del texto largo si está disponible
+  if (type === 'CAMBIO') {
+    const subMatch = longText.match(/\.\s*(.+?)\s+replaces\s+(.+?)(?:\s+because of.*|\.)?$/i);
+    if (subMatch) {
+      return `${subMatch[1].trim()} entra por ${subMatch[2].trim().replace(/\.$/, '')}`;
+    }
+    const cleanShort = shortText.replace(/\s*Substitution\s*/gi, '').trim();
+    return cleanShort ? `Ingresa ${cleanShort}` : 'Cambio';
+  }
+
+  // Goles: mostrar goleador y asistencia si viene en el texto largo
+  if (type === 'GOL') {
+    const scorer = shortText.replace(/\s*(Goal|Penalty - Scored|Own Goal)\s*/gi, '').trim();
+    const assistMatch = longText.match(/Assisted by ([^.]+?)(?:\s+with\s+|\s+following\s+|\.)/i);
+    const assist = assistMatch ? ` (asist. ${assistMatch[1].trim()})` : '';
+    const extra = /own goal/i.test(typeText)
+      ? ' • Autogol'
+      : /penalty/i.test(typeText)
+      ? ' • Penal'
+      : '';
+    return scorer ? `Gol de ${scorer}${assist}${extra}` : 'Gol';
+  }
+
+  if (type === 'AMARILLA') {
+    const player = shortText.replace(/\s*Yellow Card\s*/gi, '').trim();
+    return player ? `Amarilla: ${player}` : 'Tarjeta amarilla';
+  }
+
+  if (type === 'ROJA') {
+    const player = shortText.replace(/\s*Red Card\s*/gi, '').trim();
+    return player ? `Roja: ${player}` : 'Tarjeta roja';
+  }
+
+  if (type === 'GOL_ANULADO') {
+    return shortText ? `VAR: ${shortText.replace(/Disallowed|VAR/gi, '').trim()}` : 'Gol anulado (VAR)';
+  }
+
+  return shortText || longText || typeText;
 }
 
 export async function getMatchSummary(
@@ -226,7 +276,7 @@ export async function getMatchSummary(
         const typeText = k.type?.text || '';
         const type = classifyKeyEvent(typeText);
         const clock = k.clock?.displayValue || '';
-        const text = k.shortText || k.text || typeText;
+        const text = translateKeyEventText(k.shortText || '', k.text || '', typeText, type);
         return {
           id: k.id || `ke-${idx}`,
           type,

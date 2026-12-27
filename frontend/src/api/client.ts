@@ -437,6 +437,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  purgeAllSimMatches: () =>
+    request<{ ok: boolean; deleted: number }>('/api/admin/simulator/matches', { method: 'DELETE' }),
   deleteSimMatch: (id: string) =>
     request<{ ok: boolean }>(`/api/admin/simulator/matches/${id}`, { method: 'DELETE' }),
 };

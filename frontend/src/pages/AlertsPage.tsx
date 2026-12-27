@@ -111,8 +111,17 @@ export function AlertsPage() {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-8 text-center text-sm text-slate-400">
-          Todavía no tienes alertas. Sigue un equipo o partido y dispara un gol en el Simulador para probar.
+        <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-8 text-center">
+          <p className="text-sm font-semibold text-slate-200">Todavía no tienes alertas</p>
+          <p className="mt-1 text-xs text-slate-400">
+            Elige tus equipos favoritos o toca la ⭐ en un partido para recibir goles, rojas y recordatorios al instante.
+          </p>
+          <Link
+            to="/favorites"
+            className="mt-4 inline-flex rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+          >
+            Elegir equipos favoritos
+          </Link>
         </div>
       ) : (
         <div className="space-y-2.5">

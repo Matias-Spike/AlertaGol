@@ -130,6 +130,11 @@ CREATE TABLE IF NOT EXISTS notifications_log (
   UNIQUE (user_id, event_id)
 );
 
+CREATE TABLE IF NOT EXISTS app_migrations (
+  key TEXT PRIMARY KEY,
+  applied_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_matches_status ON matches(status);
 CREATE INDEX IF NOT EXISTS idx_matches_league ON matches(league_id);
 CREATE INDEX IF NOT EXISTS idx_matches_kickoff ON matches(kickoff_at);
@@ -164,4 +169,19 @@ export async function initSchema(): Promise<void> {
   await ensureColumn('user_alert_preferences', 'quiet_hours_end', 'TEXT');
   await ensureColumn('user_alert_preferences', 'muted_until', 'TEXT');
   await ensureColumn('users', 'onboarding_completed', 'INTEGER NOT NULL DEFAULT 0');
+
+  // Migración única para limpiar simulaciones anteriores en producción y local
+  const purgeKey = 'purge_simulator_matches_2026_12';
+  const alreadyPurged = await db.queryOne<{ key: string }>(
+    'SELECT key FROM app_migrations WHERE key = $1',
+    [purgeKey]
+  );
+  if (!alreadyPurged) {
+    const res = await db.execute(`DELETE FROM matches WHERE provider = 'SIMULATOR'`);
+    await db.execute(
+      'INSERT INTO app_migrations (key, applied_at) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING',
+      [purgeKey, new Date().toISOString()]
+    );
+    console.log(`[Migration] ${purgeKey}: ${res.changes} simulación(es) eliminada(s).`);
+  }
 }

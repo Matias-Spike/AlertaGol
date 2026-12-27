@@ -247,6 +247,23 @@ export function AdminPage() {
             <div className="text-[10px] text-slate-400">Demo</div>
           </div>
         </div>
+        {(monitorStatus?.counts.simulator ?? 0) > 0 && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void runAction(async () => {
+                const res = await api.purgeAllSimMatches();
+                setSelectedId('');
+                setFeedback(`🧹 Se eliminaron ${res.deleted} simulación(es) de prueba.`);
+              })
+            }
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 py-2 text-xs font-bold text-rose-200 hover:bg-rose-500/20"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Borrar todas las simulaciones ({monitorStatus?.counts.simulator})
+          </button>
+        )}
       </section>
 
       {/* Botones demo rápidos */}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BellRing,
   CheckCircle2,
@@ -41,6 +41,22 @@ export function ProfilePage() {
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+
+  useEffect(() => {
+    if (user) setDisplayName(user.displayName);
+  }, [user?.displayName]);
+
+  useEffect(() => {
+    if (preferences) {
+      setQuietStart(preferences.quietHoursStart || '');
+      setQuietEnd(preferences.quietHoursEnd || '');
+    }
+  }, [preferences?.quietHoursStart, preferences?.quietHoursEnd]);
+
+  const isIosBrowser =
+    typeof navigator !== 'undefined' &&
+    /iPad|iPhone|iPod/.test(navigator.userAgent) &&
+    !(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
 
   const [tgLink, setTgLink] = useState<{
     token: string;
@@ -271,6 +287,13 @@ export function ProfilePage() {
                 <Download className="h-4 w-4 text-emerald-400" />
                 Instalar AlertaGol en mi celular
               </button>
+            )}
+            {isIosBrowser && (
+              <p className="w-full rounded-xl bg-white/5 p-2.5 text-[11px] text-slate-300">
+                📱 <b>En iPhone/iPad (Safari 16.4+):</b> toca <b>Compartir</b> →{' '}
+                <b>Añadir a pantalla de inicio</b> y abre <b>AlertaGol</b> desde el ícono instalado
+                para activar las alertas Push.
+              </p>
             )}
           </div>
         )}

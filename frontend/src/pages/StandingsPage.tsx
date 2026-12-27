@@ -3,18 +3,34 @@ import { ArrowLeft, Table2 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, League, LeagueStandingsResponse } from '../api/client';
 
+function zoneColor(note: string | null): string | null {
+  if (!note) return null;
+  const n = note.toLowerCase();
+  if (n.includes('relegat') || n.includes('descens')) return 'border-l-rose-500';
+  if (n.includes('sudamericana') || n.includes('europa league') || n.includes('conference') || n.includes('playoff') || n.includes('inter-confederation')) {
+    return 'border-l-amber-400';
+  }
+  if (n.includes('champions') || n.includes('libertadores') || n.includes('qualif') || n.includes('advanc') || n.includes('round of') || n.includes('winner')) {
+    return 'border-l-emerald-500';
+  }
+  return 'border-l-sky-400';
+}
+
 export function StandingsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialLeague = searchParams.get('league') || 'per.1';
 
   const [leagues, setLeagues] = useState<League[]>([]);
-  const [leagueId, setLeagueId] = useState(initialLeague);
+  const [leagueId, setLeagueId] = useState(initialLeague === 'fifa.friendly' ? 'per.1' : initialLeague);
   const [data, setData] = useState<LeagueStandingsResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api.getLeagues().then((res) => setLeagues(res.leagues)).catch(() => {});
+    api
+      .getLeagues()
+      .then((res) => setLeagues(res.leagues.filter((l) => l.id !== 'fifa.friendly')))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -54,7 +70,7 @@ export function StandingsPage() {
         </p>
       </div>
 
-      {/* Selector horizontal de ligas */}
+      {/* Selector horizontal de ligas (excluye amistosos) */}
       <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
         {leagues.map((l) => {
           const active = l.id === leagueId;
@@ -83,75 +99,108 @@ export function StandingsPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          {data.groups.map((group) => (
-            <section
-              key={group.name}
-              className="overflow-hidden rounded-2xl border border-white/10 bg-[#111827]"
-            >
-              <div className="border-b border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs font-extrabold uppercase tracking-wider text-emerald-300">
-                {group.name}
-              </div>
+          {data.groups.map((group) => {
+            const notes = Array.from(
+              new Set(group.entries.map((e) => e.note).filter((n): n is string => Boolean(n)))
+            );
+            return (
+              <section
+                key={group.name}
+                className="overflow-hidden rounded-2xl border border-white/10 bg-[#111827]"
+              >
+                <div className="border-b border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs font-extrabold uppercase tracking-wider text-emerald-300">
+                  {group.name}
+                </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-white/5 text-[10px] font-bold uppercase text-slate-400">
-                      <th className="py-2 pl-3 pr-1 w-8">#</th>
-                      <th className="py-2 px-2">Equipo</th>
-                      <th className="py-2 px-1.5 text-center">PJ</th>
-                      <th className="py-2 px-1.5 text-center">G</th>
-                      <th className="py-2 px-1.5 text-center">E</th>
-                      <th className="py-2 px-1.5 text-center">P</th>
-                      <th className="py-2 px-1.5 text-center">DG</th>
-                      <th className="py-2 pl-1.5 pr-3 text-center text-white">PTS</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5">
-                    {group.entries.map((row) => (
-                      <tr key={`${row.rank}-${row.teamName}`} className="hover:bg-white/[0.03]">
-                        <td className="py-2.5 pl-3 pr-1 font-bold text-slate-400 tabular-nums">
-                          {row.rank}
-                        </td>
-                        <td className="py-2.5 px-2">
-                          <div className="flex items-center gap-2 min-w-[140px]">
-                            {row.teamLogo ? (
-                              <img
-                                src={row.teamLogo}
-                                alt={row.teamName}
-                                className="h-5 w-5 shrink-0 object-contain"
-                                loading="lazy"
-                              />
-                            ) : (
-                              <span className="h-5 w-5 shrink-0 rounded bg-white/10" />
-                            )}
-                            <span className="truncate font-semibold text-white">{row.teamName}</span>
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-1.5 text-center text-slate-300 tabular-nums">
-                          {row.played}
-                        </td>
-                        <td className="py-2.5 px-1.5 text-center text-emerald-300/90 tabular-nums">
-                          {row.wins}
-                        </td>
-                        <td className="py-2.5 px-1.5 text-center text-slate-400 tabular-nums">
-                          {row.draws}
-                        </td>
-                        <td className="py-2.5 px-1.5 text-center text-rose-300/80 tabular-nums">
-                          {row.losses}
-                        </td>
-                        <td className="py-2.5 px-1.5 text-center text-slate-300 tabular-nums">
-                          {row.gd}
-                        </td>
-                        <td className="py-2.5 pl-1.5 pr-3 text-center font-extrabold text-white tabular-nums">
-                          {row.points}
-                        </td>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-white/5 text-[10px] font-bold uppercase text-slate-400">
+                        <th className="py-2 pl-3 pr-1 w-8">#</th>
+                        <th className="py-2 px-2">Equipo</th>
+                        <th className="py-2 px-1.5 text-center">PJ</th>
+                        <th className="py-2 px-1.5 text-center">G</th>
+                        <th className="py-2 px-1.5 text-center">E</th>
+                        <th className="py-2 px-1.5 text-center">P</th>
+                        <th className="py-2 px-1.5 text-center">DG</th>
+                        <th className="py-2 pl-1.5 pr-3 text-center text-white">PTS</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          ))}
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {group.entries.map((row) => {
+                        const zone = zoneColor(row.note);
+                        return (
+                          <tr
+                            key={`${row.rank}-${row.teamName}`}
+                            className={`border-l-2 hover:bg-white/[0.03] ${zone || 'border-l-transparent'}`}
+                          >
+                            <td className="py-2.5 pl-2.5 pr-1 font-bold text-slate-400 tabular-nums">
+                              {row.rank}
+                            </td>
+                            <td className="py-2.5 px-2">
+                              <div className="flex items-center gap-2 min-w-[140px]">
+                                {row.teamLogo ? (
+                                  <img
+                                    src={row.teamLogo}
+                                    alt={row.teamName}
+                                    className="h-5 w-5 shrink-0 object-contain"
+                                    loading="lazy"
+                                  />
+                                ) : (
+                                  <span className="h-5 w-5 shrink-0 rounded bg-white/10" />
+                                )}
+                                <span className="truncate font-semibold text-white">{row.teamName}</span>
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-1.5 text-center text-slate-300 tabular-nums">
+                              {row.played}
+                            </td>
+                            <td className="py-2.5 px-1.5 text-center text-emerald-300/90 tabular-nums">
+                              {row.wins}
+                            </td>
+                            <td className="py-2.5 px-1.5 text-center text-slate-400 tabular-nums">
+                              {row.draws}
+                            </td>
+                            <td className="py-2.5 px-1.5 text-center text-rose-300/80 tabular-nums">
+                              {row.losses}
+                            </td>
+                            <td className="py-2.5 px-1.5 text-center text-slate-300 tabular-nums">
+                              {row.gd}
+                            </td>
+                            <td className="py-2.5 pl-1.5 pr-3 text-center font-extrabold text-white tabular-nums">
+                              {row.points}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {notes.length > 0 && (
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-white/5 bg-white/[0.02] px-3.5 py-2 text-[10px] text-slate-400">
+                    {notes.slice(0, 4).map((note) => {
+                      const z = zoneColor(note);
+                      const dotClass =
+                        z === 'border-l-rose-500'
+                          ? 'bg-rose-500'
+                          : z === 'border-l-amber-400'
+                          ? 'bg-amber-400'
+                          : z === 'border-l-emerald-500'
+                          ? 'bg-emerald-500'
+                          : 'bg-sky-400';
+                      return (
+                        <span key={note} className="inline-flex items-center gap-1.5">
+                          <span className={`h-2 w-2 rounded-full ${dotClass}`} />
+                          {note}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })}
         </div>
       )}
     </div>

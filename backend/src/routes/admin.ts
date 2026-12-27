@@ -244,6 +244,12 @@ router.post('/simulator/matches/:id/events', async (req, res) => {
   }
 });
 
+router.delete('/simulator/matches', async (_req, res) => {
+  const del = await db.execute(`DELETE FROM matches WHERE provider = 'SIMULATOR'`);
+  sseHub.broadcast('match_updated', { purgedSimulators: true, deleted: del.changes });
+  res.json({ ok: true, deleted: del.changes });
+});
+
 router.delete('/simulator/matches/:id', async (req, res) => {
   const del = await db.execute('DELETE FROM matches WHERE id = $1', [req.params.id]);
   if (del.changes === 0) {
