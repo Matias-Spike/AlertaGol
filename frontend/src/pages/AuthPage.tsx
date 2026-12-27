@@ -1,14 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { Shield } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
 export function AuthPage() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedMode = searchParams.get('mode');
 
-  const [mode, setMode] = useState<'login' | 'register'>('register');
+  const [mode, setMode] = useState<'login' | 'register'>(
+    requestedMode === 'login' ? 'login' : 'register'
+  );
   const [hasUsers, setHasUsers] = useState(true);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -17,14 +21,19 @@ export function AuthPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    if (requestedMode === 'register') setMode('register');
+    else if (requestedMode === 'login') setMode('login');
+  }, [requestedMode]);
+
+  useEffect(() => {
     api
       .authStatus()
       .then((res) => {
         setHasUsers(res.hasUsers);
-        if (res.hasUsers) setMode('login');
+        if (res.hasUsers && requestedMode !== 'register') setMode('login');
       })
       .catch(() => {});
-  }, []);
+  }, [requestedMode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

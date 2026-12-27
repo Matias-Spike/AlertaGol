@@ -232,7 +232,7 @@ export function MatchDetailPage() {
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={() => navigate(-1)}
+          onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/'))}
           className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10"
         >
           <ArrowLeft className="h-4 w-4" />
@@ -275,9 +275,16 @@ export function MatchDetailPage() {
       {/* Cabecera de marcador */}
       <section className="rounded-3xl border border-white/10 bg-gradient-to-b from-[#131c30] to-[#0f172a] p-5 shadow-xl">
         <div className="flex items-center justify-center gap-2 text-xs font-semibold text-slate-400">
-          <Link to={`/standings?league=${encodeURIComponent(match.league.id)}`} className="hover:text-emerald-300">
-            {match.league.name}
-          </Link>
+          {match.league.hasStandings !== false ? (
+            <Link
+              to={`/standings?league=${encodeURIComponent(match.league.id)}`}
+              className="hover:text-emerald-300"
+            >
+              {match.league.name}
+            </Link>
+          ) : (
+            <span>{match.league.name}</span>
+          )}
           {match.provider === 'SIMULATOR' && (
             <span className="rounded-md bg-indigo-500/20 px-1.5 py-0.5 text-[10px] text-indigo-300">
               DEMO

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../db/adapter';
 import { optionalAuth } from '../middleware/auth';
 import { getMatchSummary } from '../services/espnDetailsService';
+import { normalizeSearchText } from '../services/teamResolver';
 
 const router = Router();
 
@@ -130,7 +131,7 @@ router.get('/', optionalAuth, async (req, res) => {
   const tab = typeof req.query.tab === 'string' ? req.query.tab : 'all';
   const region = typeof req.query.region === 'string' ? req.query.region : '';
   const leagueId = typeof req.query.leagueId === 'string' ? req.query.leagueId : '';
-  const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
 
   const conditions: string[] = [];
   const params: unknown[] = [];
@@ -153,12 +154,6 @@ router.get('/', optionalAuth, async (req, res) => {
     params.push(leagueId);
     conditions.push(`m.league_id = $${params.length}`);
   }
-  if (q) {
-    params.push(`%${q}%`);
-    conditions.push(
-      `(LOWER(ht.name) LIKE $${params.length} OR LOWER(at.name) LIKE $${params.length} OR LOWER(l.name) LIKE $${params.length})`
-    );
-  }
 
   const orderClause =
     tab === 'finished'
@@ -180,8 +175,22 @@ router.get('/', optionalAuth, async (req, res) => {
     params
   );
 
+  const needle = normalizeSearchText(q);
+  const needleCompact = needle.replace(/\s+/g, '');
+  const filteredRows = needle
+    ? rows.filter((r) => {
+        const haystack = normalizeSearchText(
+          `${r.home_team_name} ${r.away_team_name} ${r.league_name}`
+        );
+        return (
+          haystack.includes(needle) ||
+          haystack.replace(/\s+/g, '').includes(needleCompact)
+        );
+      })
+    : rows;
+
   const userSets = await loadUserSets(req.user?.id);
-  let mapped = rows.map((r) => mapMatchRow(r, userSets));
+  let mapped = filteredRows.map((r) => mapMatchRow(r, userSets));
 
   if (tab === 'favorites') {
     mapped = mapped.filter((m) => m.isFavoriteMatch);

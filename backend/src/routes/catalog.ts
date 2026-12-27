@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db/adapter';
 import { getLeagueStandings } from '../services/espnDetailsService';
+import { normalizeSearchText } from '../services/teamResolver';
 
 const router = Router();
 
@@ -43,7 +44,7 @@ router.get('/leagues/:leagueId/standings', async (req, res) => {
 });
 
 router.get('/teams', async (req, res) => {
-  const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const leagueId = typeof req.query.leagueId === 'string' ? req.query.leagueId.trim() : '';
 
   const conditions: string[] = [];
@@ -52,10 +53,6 @@ router.get('/teams', async (req, res) => {
   if (leagueId) {
     params.push(leagueId);
     conditions.push(`t.league_id = $${params.length}`);
-  }
-  if (q) {
-    params.push(`%${q}%`);
-    conditions.push(`(LOWER(t.name) LIKE $${params.length} OR LOWER(t.short_name) LIKE $${params.length})`);
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -77,8 +74,22 @@ router.get('/teams', async (req, res) => {
     params
   );
 
+  const needle = normalizeSearchText(q);
+  const needleCompact = needle.replace(/\s+/g, '');
+  const filtered = needle
+    ? rows.filter((r) => {
+        const haystack = normalizeSearchText(
+          `${r.name} ${r.short_name} ${r.league_name || ''}`
+        );
+        return (
+          haystack.includes(needle) ||
+          haystack.replace(/\s+/g, '').includes(needleCompact)
+        );
+      })
+    : rows;
+
   res.json({
-    teams: rows.map((r) => ({
+    teams: filtered.map((r) => ({
       id: r.id,
       name: r.name,
       shortName: r.short_name,

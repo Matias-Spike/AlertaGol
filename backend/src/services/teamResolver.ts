@@ -39,16 +39,36 @@ const TEAM_ALIASES: Record<string, string> = {
   'ca river plate': 'river plate',
   'club atletico river plate': 'river plate',
   'club atletico boca juniors': 'boca juniors',
+  'ad tarma': 'adt tarma',
+  'bayer 04 leverkusen': 'bayer leverkusen',
+  'inter miami cf': 'inter miami',
+  'los angeles galaxy': 'la galaxy',
+  america: 'club america',
+  'club america': 'club america',
+  chivas: 'guadalajara',
+  'chivas guadalajara': 'guadalajara',
+  milan: 'ac milan',
+  'ac milan': 'ac milan',
+  racing: 'racing club',
+  'racing club': 'racing club',
+  'colo colo': 'colo colo',
+  'al hilal': 'al hilal',
+  'al nassr': 'al nassr',
+  'sao paulo': 'sao paulo',
 };
 
-export function normalizeTeamName(raw: string): string {
-  const base = raw
+export function normalizeSearchText(raw: string): string {
+  return raw
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9\s-]/g, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+export function normalizeTeamName(raw: string): string {
+  const base = normalizeSearchText(raw);
 
   if (TEAM_ALIASES[base]) return TEAM_ALIASES[base];
 

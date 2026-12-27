@@ -4,6 +4,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, League, LeagueStandingsResponse } from '../api/client';
 import { RegionFilter, RegionPills } from '../components/RegionPills';
 
+const NO_STANDINGS_IDS = new Set([
+  'fifa.friendly',
+  'esp.copa_del_rey',
+  'eng.fa',
+  'concacaf.champions',
+]);
+
 function zoneColor(note: string | null): string | null {
   if (!note) return null;
   const n = note.toLowerCase();
@@ -24,7 +31,9 @@ export function StandingsPage() {
 
   const [leagues, setLeagues] = useState<League[]>([]);
   const [region, setRegion] = useState<RegionFilter>('ALL');
-  const [leagueId, setLeagueId] = useState(initialLeague === 'fifa.friendly' ? 'per.1' : initialLeague);
+  const [leagueId, setLeagueId] = useState(
+    NO_STANDINGS_IDS.has(initialLeague) ? 'per.1' : initialLeague
+  );
   const [data, setData] = useState<LeagueStandingsResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -64,7 +73,7 @@ export function StandingsPage() {
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={() => navigate(-1)}
+          onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/'))}
           className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10"
         >
           <ArrowLeft className="h-4 w-4" />

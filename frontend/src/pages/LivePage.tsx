@@ -75,7 +75,7 @@ export function LivePage() {
 
       {!user && (
         <Link
-          to="/auth"
+          to="/auth?mode=register"
           className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-emerald-500/15 to-teal-500/10 p-3.5 transition hover:border-emerald-400/60"
         >
           <div className="flex items-center gap-3 min-w-0">

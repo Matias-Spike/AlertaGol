@@ -37,6 +37,7 @@ export function FavoritesPage() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [leagues, setLeagues] = useState<League[]>([]);
   const [teamQuery, setTeamQuery] = useState('');
+  const [showAllTeams, setShowAllTeams] = useState(false);
 
   const hasAnyFavorite =
     favoriteTeamIds.size > 0 || favoriteLeagueIds.size > 0 || followedMatchIds.size > 0;
@@ -54,7 +55,7 @@ export function FavoritesPage() {
   useEffect(() => {
     if (!user) return;
     void loadMatches();
-  }, [user, loadMatches, liveVersion, favoriteLeagueIds.size, favoriteTeamIds.size]);
+  }, [user, loadMatches, liveVersion, favoriteLeagueIds.size, favoriteTeamIds.size, followedMatchIds.size]);
 
   useEffect(() => {
     api.getLeagues().then((res) => setLeagues(res.leagues)).catch(() => {});
@@ -66,6 +67,27 @@ export function FavoritesPage() {
     }, 150);
     return () => window.clearTimeout(t);
   }, [teamQuery]);
+
+  const sortedTeams = useMemo(() => {
+    const isSeeded = (id: string) =>
+      !id.startsWith('team-espn-') && !id.startsWith('team-api_football-');
+    return [...teams].sort((a, b) => {
+      const aFav = favoriteTeamIds.has(a.id) ? 0 : 1;
+      const bFav = favoriteTeamIds.has(b.id) ? 0 : 1;
+      if (aFav !== bFav) return aFav - bFav;
+      const aSeed = isSeeded(a.id) ? 0 : 1;
+      const bSeed = isSeeded(b.id) ? 0 : 1;
+      if (aSeed !== bSeed) return aSeed - bSeed;
+      return a.name.localeCompare(b.name, 'es');
+    });
+  }, [teams, favoriteTeamIds]);
+
+  const displayedTeams = useMemo(() => {
+    if (teamQuery.trim() || showAllTeams) return sortedTeams;
+    const isSeeded = (id: string) =>
+      !id.startsWith('team-espn-') && !id.startsWith('team-api_football-');
+    return sortedTeams.filter((t) => favoriteTeamIds.has(t.id) || isSeeded(t.id));
+  }, [sortedTeams, teamQuery, showAllTeams, favoriteTeamIds]);
 
   const filteredMatches = useMemo(() => {
     if (matchScope === 'all') return matches;
@@ -103,7 +125,8 @@ export function FavoritesPage() {
           Mis Favoritos
         </h1>
         <p className="mt-0.5 text-xs text-slate-400">
-          {favoriteTeamIds.size} equipos • {favoriteLeagueIds.size} ligas • alertas personalizadas.
+          {favoriteTeamIds.size} equipos • {favoriteLeagueIds.size} ligas
+          {followedMatchIds.size > 0 ? ` • ${followedMatchIds.size} partidos` : ''} • alertas personalizadas.
         </p>
       </div>
 
@@ -216,7 +239,7 @@ export function FavoritesPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {teams.map((team) => {
+            {displayedTeams.map((team) => {
               const active = favoriteTeamIds.has(team.id);
               return (
                 <button
@@ -254,6 +277,16 @@ export function FavoritesPage() {
               );
             })}
           </div>
+
+          {!teamQuery.trim() && !showAllTeams && sortedTeams.length > displayedTeams.length && (
+            <button
+              type="button"
+              onClick={() => setShowAllTeams(true)}
+              className="w-full rounded-xl border border-white/10 bg-white/5 py-2.5 text-xs font-bold text-slate-200 transition hover:bg-white/10"
+            >
+              Ver los {sortedTeams.length} equipos disponibles
+            </button>
+          )}
         </div>
       )}
 

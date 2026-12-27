@@ -21,8 +21,10 @@ const POPULAR_IDS = [
 ];
 
 export function OnboardingModal() {
-  const { user, favoriteTeamIds, toggleFavoriteTeam, completeOnboarding } = useAuth();
+  const { user, channels, favoriteTeamIds, toggleFavoriteTeam, completeOnboarding, refreshMe } =
+    useAuth();
   const push = usePushNotifications();
+  const isPushActive = push.subscribed && channels.pushDevicesCount > 0;
   const [step, setStep] = useState<1 | 2>(1);
   const [teams, setTeams] = useState<Team[]>([]);
   const [query, setQuery] = useState('');
@@ -145,13 +147,14 @@ export function OnboardingModal() {
               </p>
             </div>
 
-            {push.supported && !push.subscribed && (
+            {push.supported && !isPushActive && (
               <button
                 type="button"
                 disabled={push.busy}
                 onClick={async () => {
                   try {
                     await push.subscribe();
+                    await refreshMe();
                     setMsg('✅ ¡Web Push activado en este dispositivo!');
                   } catch (err) {
                     setMsg(err instanceof Error ? err.message : 'No se pudo activar Push.');

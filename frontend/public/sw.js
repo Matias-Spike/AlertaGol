@@ -1,5 +1,5 @@
 /* Service Worker de AlertaGol — Web Push + Caché Offline App Shell + apertura directa */
-const CACHE_NAME = 'alertagol-v2';
+const CACHE_NAME = 'alertagol-v3';
 const SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -37,7 +37,11 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/stream')) return;
 
-  if (url.pathname.startsWith('/api/matches') && !url.pathname.includes('/summary')) {
+  if (
+    url.pathname.startsWith('/api/matches') &&
+    !url.pathname.includes('/summary') &&
+    !url.searchParams.get('tab')?.includes('favorites')
+  ) {
     event.respondWith(
       fetch(req)
         .then((res) => {

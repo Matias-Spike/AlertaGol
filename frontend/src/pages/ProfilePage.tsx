@@ -83,6 +83,8 @@ export function ProfilePage() {
     );
   }
 
+  const isPushActive = push.subscribed && channels.pushDevicesCount > 0;
+
   const isMuted = Boolean(
     preferences.mutedUntil && new Date(preferences.mutedUntil).getTime() > Date.now()
   );
@@ -98,7 +100,7 @@ export function ProfilePage() {
 
   const handleTogglePush = async () => {
     try {
-      if (push.subscribed) {
+      if (isPushActive) {
         await push.unsubscribe();
         await refreshMe();
         showStatus('Notificaciones Push desactivadas en este dispositivo.');
@@ -242,13 +244,13 @@ export function ProfilePage() {
             <div>
               <h2 className="text-sm font-bold text-white">Web Push (App instalada)</h2>
               <p className="text-[11px] text-slate-400">
-                {push.subscribed
+                {isPushActive
                   ? 'Activo en este navegador/celular'
                   : `${channels.pushDevicesCount} dispositivo(s) registrado(s)`}
               </p>
             </div>
           </div>
-          {push.subscribed && <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />}
+          {isPushActive && <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />}
         </div>
 
         {!push.supported ? (
@@ -262,14 +264,14 @@ export function ProfilePage() {
               disabled={push.busy}
               onClick={handleTogglePush}
               className={`flex-1 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
-                push.subscribed
+                isPushActive
                   ? 'border border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
                   : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
               }`}
             >
-              {push.busy ? 'Procesando...' : push.subscribed ? 'Desactivar Push' : 'Activar alertas Push'}
+              {push.busy ? 'Procesando...' : isPushActive ? 'Desactivar Push' : 'Activar alertas Push'}
             </button>
-            {push.subscribed && (
+            {isPushActive && (
               <button
                 type="button"
                 onClick={handleTestPush}
