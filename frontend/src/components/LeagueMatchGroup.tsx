@@ -4,10 +4,18 @@ import { Link } from 'react-router-dom';
 import { MatchItem } from '../api/client';
 import { MatchCard } from './MatchCard';
 
+const NO_STANDINGS_IDS = new Set([
+  'fifa.friendly',
+  'esp.copa_del_rey',
+  'eng.fa',
+  'concacaf.champions',
+]);
+
 interface LeagueGroup {
   leagueId: string;
   leagueName: string;
   channelPe: string;
+  hasStandings: boolean;
   matches: MatchItem[];
 }
 
@@ -30,6 +38,7 @@ export function LeagueMatchGroups({
         leagueId: m.league.id,
         leagueName: m.league.name,
         channelPe: m.broadcast.channelPe,
+        hasStandings: m.league.hasStandings ?? !NO_STANDINGS_IDS.has(m.league.id),
         matches: [m],
       });
     }
@@ -70,13 +79,15 @@ export function LeagueMatchGroups({
                 )}
               </button>
 
-              <Link
-                to={`/standings?league=${encodeURIComponent(group.leagueId)}`}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/20"
-              >
-                <Table2 className="h-3 w-3" />
-                Tabla
-              </Link>
+              {group.hasStandings && (
+                <Link
+                  to={`/standings?league=${encodeURIComponent(group.leagueId)}`}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/20"
+                >
+                  <Table2 className="h-3 w-3" />
+                  Tabla
+                </Link>
+              )}
             </div>
 
             {!isCollapsed && (

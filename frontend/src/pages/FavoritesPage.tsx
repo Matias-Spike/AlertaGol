@@ -10,9 +10,12 @@ import { useLive } from '../context/LiveContext';
 type SubTab = 'matches' | 'teams' | 'leagues';
 type MatchScope = 'active' | 'finished' | 'all';
 
+const REGION_ORDER = ['PERU_SUDAMERICA', 'EUROPA', 'RESTO_MUNDO', 'SELECCIONES'] as const;
+
 const REGION_LABEL: Record<string, string> = {
   PERU_SUDAMERICA: 'Perú y Sudamérica',
   EUROPA: 'Europa',
+  RESTO_MUNDO: 'América y Mundo',
   SELECCIONES: 'Selecciones',
 };
 
@@ -255,41 +258,54 @@ export function FavoritesPage() {
       )}
 
       {subTab === 'leagues' && (
-        <div className="space-y-2">
-          {leagues.map((league) => {
-            const active = favoriteLeagueIds.has(league.id);
+        <div className="space-y-4">
+          {REGION_ORDER.map((regionKey) => {
+            const regionLeagues = leagues.filter((l) => l.region === regionKey);
+            if (regionLeagues.length === 0) return null;
             return (
-              <button
-                key={league.id}
-                type="button"
-                onClick={() => void toggleFavoriteLeague(league.id)}
-                className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition ${
-                  active
-                    ? 'border-emerald-500/50 bg-emerald-500/15'
-                    : 'border-white/10 bg-[#111827] hover:bg-white/5'
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/5 text-emerald-400">
-                    <Trophy className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-bold text-white">{league.name}</div>
-                    <div className="truncate text-[11px] text-slate-400">
-                      {REGION_LABEL[league.region] || league.region} • {league.defaultBroadcastPe}
-                    </div>
-                  </div>
+              <section key={regionKey} className="space-y-2">
+                <h2 className="px-1 text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
+                  {REGION_LABEL[regionKey]}
+                </h2>
+                <div className="space-y-2">
+                  {regionLeagues.map((league) => {
+                    const active = favoriteLeagueIds.has(league.id);
+                    return (
+                      <button
+                        key={league.id}
+                        type="button"
+                        onClick={() => void toggleFavoriteLeague(league.id)}
+                        className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition ${
+                          active
+                            ? 'border-emerald-500/50 bg-emerald-500/15'
+                            : 'border-white/10 bg-[#111827] hover:bg-white/5'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/5 text-emerald-400">
+                            <Trophy className="h-5 w-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-bold text-white">{league.name}</div>
+                            <div className="truncate text-[11px] text-slate-400">
+                              {league.country} • {league.defaultBroadcastPe}
+                            </div>
+                          </div>
+                        </div>
+                        <div
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border ${
+                            active
+                              ? 'border-emerald-400 bg-emerald-500 text-slate-950'
+                              : 'border-white/15 text-slate-400'
+                          }`}
+                        >
+                          {active ? <Check className="h-4 w-4 stroke-[3]" /> : <Star className="h-3.5 w-3.5" />}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-                <div
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border ${
-                    active
-                      ? 'border-emerald-400 bg-emerald-500 text-slate-950'
-                      : 'border-white/15 text-slate-400'
-                  }`}
-                >
-                  {active ? <Check className="h-4 w-4 stroke-[3]" /> : <Star className="h-3.5 w-3.5" />}
-                </div>
-              </button>
+              </section>
             );
           })}
         </div>

@@ -169,6 +169,8 @@ export async function initSchema(): Promise<void> {
   await ensureColumn('user_alert_preferences', 'quiet_hours_end', 'TEXT');
   await ensureColumn('user_alert_preferences', 'muted_until', 'TEXT');
   await ensureColumn('users', 'onboarding_completed', 'INTEGER NOT NULL DEFAULT 0');
+  await ensureColumn('leagues', 'sort_order', 'INTEGER NOT NULL DEFAULT 100');
+  await ensureColumn('leagues', 'has_standings', 'INTEGER NOT NULL DEFAULT 1');
 
   // Migración única para limpiar simulaciones anteriores en producción y local
   const purgeKey = 'purge_simulator_matches_2026_12';

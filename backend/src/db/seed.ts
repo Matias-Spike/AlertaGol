@@ -5,9 +5,22 @@ import { db } from './adapter';
 export async function runSeed(): Promise<void> {
   for (const league of LEAGUES_CATALOG) {
     await db.execute(
-      `INSERT INTO leagues (id, name, region, country, espn_slug, api_football_id, default_broadcast_pe, default_broadcast_notes, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1)
-       ON CONFLICT (id) DO NOTHING`,
+      `INSERT INTO leagues (
+         id, name, region, country, espn_slug, api_football_id,
+         default_broadcast_pe, default_broadcast_notes, sort_order, has_standings, is_active
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1)
+       ON CONFLICT (id) DO UPDATE SET
+         name = EXCLUDED.name,
+         region = EXCLUDED.region,
+         country = EXCLUDED.country,
+         espn_slug = EXCLUDED.espn_slug,
+         api_football_id = EXCLUDED.api_football_id,
+         default_broadcast_pe = EXCLUDED.default_broadcast_pe,
+         default_broadcast_notes = EXCLUDED.default_broadcast_notes,
+         sort_order = EXCLUDED.sort_order,
+         has_standings = EXCLUDED.has_standings,
+         is_active = 1`,
       [
         league.id,
         league.name,
@@ -17,6 +30,8 @@ export async function runSeed(): Promise<void> {
         league.apiFootballId,
         league.defaultBroadcastPe,
         league.defaultBroadcastNotes,
+        league.sortOrder,
+        league.hasStandings === false ? 0 : 1,
       ]
     );
   }

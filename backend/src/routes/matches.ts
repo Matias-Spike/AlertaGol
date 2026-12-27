@@ -11,6 +11,7 @@ interface MatchRow {
   league_id: string;
   league_name: string;
   league_region: string;
+  league_has_standings: number | null;
   default_broadcast_pe: string;
   default_broadcast_notes: string | null;
   home_team_id: string;
@@ -57,6 +58,7 @@ function mapMatchRow(
       id: r.league_id,
       name: r.league_name,
       region: r.league_region,
+      hasStandings: Number(r.league_has_standings ?? 1) === 1,
     },
     homeTeam: {
       id: r.home_team_id,
@@ -95,7 +97,7 @@ function mapMatchRow(
 const MATCH_SELECT = `
   SELECT
     m.id, m.provider, m.league_id,
-    l.name AS league_name, l.region AS league_region,
+    l.name AS league_name, l.region AS league_region, l.has_standings AS league_has_standings,
     l.default_broadcast_pe, l.default_broadcast_notes,
     m.home_team_id, ht.name AS home_team_name, ht.short_name AS home_team_short,
     ht.badge_color AS home_team_color, ht.logo_url AS home_team_logo,
@@ -160,7 +162,7 @@ router.get('/', optionalAuth, async (req, res) => {
 
   const orderClause =
     tab === 'finished'
-      ? `ORDER BY m.kickoff_at DESC`
+      ? `ORDER BY m.kickoff_at DESC, COALESCE(l.sort_order, 100) ASC`
       : `ORDER BY
        CASE m.status
          WHEN 'LIVE' THEN 1
@@ -168,6 +170,7 @@ router.get('/', optionalAuth, async (req, res) => {
          WHEN 'SCHEDULED' THEN 3
          ELSE 4
        END,
+       COALESCE(l.sort_order, 100) ASC,
        CASE WHEN m.status = 'FINISHED' THEN m.kickoff_at ELSE '' END DESC,
        m.kickoff_at ASC`;
 

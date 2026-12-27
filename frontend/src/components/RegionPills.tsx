@@ -6,6 +6,7 @@ const OPTIONS: Array<{ value: RegionFilter; label: string }> = [
   { value: 'ALL', label: 'Todas' },
   { value: 'PERU_SUDAMERICA', label: 'Perú y Sudamérica' },
   { value: 'EUROPA', label: 'Europa' },
+  { value: 'RESTO_MUNDO', label: 'América y Mundo' },
   { value: 'SELECCIONES', label: 'Selecciones' },
 ];
 

@@ -133,11 +133,16 @@ async function fetchJson(url: string): Promise<EspnScoreboardResponse | null> {
 
 const DAILY_AGENDA_LEAGUES = new Set([
   'per.1',
+  'arg.1',
+  'bra.1',
   'eng.1',
   'esp.1',
+  'ita.1',
+  'ger.1',
+  'fra.1',
+  'usa.1',
+  'mex.1',
   'uefa.champions',
-  'conmebol.libertadores',
-  'conmebol.sudamericana',
 ]);
 
 function formatSingleDayCompact(offsetDays: number): string {
@@ -278,7 +283,7 @@ export class EspnProvider implements SportsDataProvider {
     const yesterday = formatSingleDayCompact(-1);
     const tomorrow = formatSingleDayCompact(1);
 
-    const batches = await runInBatches(targetLeagues, 3, async (league) => {
+    const batches = await runInBatches(targetLeagues, 5, async (league) => {
       const base = `${EspnProvider.BASE_URL}/${league.espnSlug}/scoreboard`;
       const requests: Array<Promise<EspnScoreboardResponse | null>> = [fetchJson(base)];
       if (DAILY_AGENDA_LEAGUES.has(league.id)) {

@@ -13,17 +13,13 @@ router.get('/leagues', async (_req, res) => {
     logo_url: string | null;
     default_broadcast_pe: string;
     default_broadcast_notes: string | null;
+    sort_order: number | null;
+    has_standings: number | null;
   }>(
-    `SELECT id, name, region, country, logo_url, default_broadcast_pe, default_broadcast_notes
+    `SELECT id, name, region, country, logo_url, default_broadcast_pe, default_broadcast_notes, sort_order, has_standings
      FROM leagues
      WHERE is_active = 1
-     ORDER BY
-       CASE region
-         WHEN 'PERU_SUDAMERICA' THEN 1
-         WHEN 'EUROPA' THEN 2
-         ELSE 3
-       END,
-       name ASC`
+     ORDER BY COALESCE(sort_order, 100) ASC, name ASC`
   );
 
   res.json({
@@ -35,6 +31,8 @@ router.get('/leagues', async (_req, res) => {
       logoUrl: r.logo_url,
       defaultBroadcastPe: r.default_broadcast_pe,
       defaultBroadcastNotes: r.default_broadcast_notes,
+      sortOrder: Number(r.sort_order ?? 100),
+      hasStandings: Number(r.has_standings ?? 1) === 1,
     })),
   });
 });

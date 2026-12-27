@@ -7,7 +7,7 @@ export type MatchEventType =
   | 'MEDIO_TIEMPO'
   | 'FINAL'
   | 'RECORDATORIO';
-export type LeagueRegion = 'PERU_SUDAMERICA' | 'EUROPA' | 'SELECCIONES';
+export type LeagueRegion = 'PERU_SUDAMERICA' | 'EUROPA' | 'RESTO_MUNDO' | 'SELECCIONES';
 
 export interface UserProfile {
   id: string;
@@ -59,6 +59,8 @@ export interface League {
   logoUrl: string | null;
   defaultBroadcastPe: string;
   defaultBroadcastNotes: string | null;
+  sortOrder: number;
+  hasStandings: boolean;
 }
 
 export interface Team {
@@ -87,6 +89,7 @@ export interface MatchItem {
     id: string;
     name: string;
     region: LeagueRegion;
+    hasStandings?: boolean;
   };
   homeTeam: {
     id: string;

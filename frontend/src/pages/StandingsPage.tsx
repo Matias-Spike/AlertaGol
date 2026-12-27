@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Table2 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, League, LeagueStandingsResponse } from '../api/client';
+import { RegionFilter, RegionPills } from '../components/RegionPills';
 
 function zoneColor(note: string | null): string | null {
   if (!note) return null;
@@ -22,6 +23,7 @@ export function StandingsPage() {
   const initialLeague = searchParams.get('league') || 'per.1';
 
   const [leagues, setLeagues] = useState<League[]>([]);
+  const [region, setRegion] = useState<RegionFilter>('ALL');
   const [leagueId, setLeagueId] = useState(initialLeague === 'fifa.friendly' ? 'per.1' : initialLeague);
   const [data, setData] = useState<LeagueStandingsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -29,9 +31,19 @@ export function StandingsPage() {
   useEffect(() => {
     api
       .getLeagues()
-      .then((res) => setLeagues(res.leagues.filter((l) => l.id !== 'fifa.friendly')))
+      .then((res) => setLeagues(res.leagues.filter((l) => l.hasStandings !== false)))
       .catch(() => {});
   }, []);
+
+  const visibleLeagues =
+    region === 'ALL' ? leagues : leagues.filter((l) => l.region === region);
+
+  useEffect(() => {
+    if (visibleLeagues.length > 0 && !visibleLeagues.some((l) => l.id === leagueId)) {
+      setLeagueId(visibleLeagues[0].id);
+      setSearchParams({ league: visibleLeagues[0].id }, { replace: true });
+    }
+  }, [region, visibleLeagues.length]);
 
   useEffect(() => {
     setLoading(true);
@@ -70,9 +82,11 @@ export function StandingsPage() {
         </p>
       </div>
 
-      {/* Selector horizontal de ligas (excluye amistosos) */}
+      {/* Filtro por región + selector horizontal de ligas */}
+      <RegionPills value={region} onChange={setRegion} />
+
       <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-        {leagues.map((l) => {
+        {visibleLeagues.map((l) => {
           const active = l.id === leagueId;
           return (
             <button
