@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Table2 } from 'lucide-react';
+import { ArrowLeft, Award, Table2 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api, League, LeagueStandingsResponse } from '../api/client';
+import { api, League, LeagueLeadersResponse, LeagueStandingsResponse } from '../api/client';
 import { RegionFilter, RegionPills } from '../components/RegionPills';
+
+type StandingsSubTab = 'table' | 'goals' | 'assists';
 
 const NO_STANDINGS_IDS = new Set([
   'fifa.friendly',
@@ -34,8 +36,11 @@ export function StandingsPage() {
   const [leagueId, setLeagueId] = useState(
     NO_STANDINGS_IDS.has(initialLeague) ? 'per.1' : initialLeague
   );
+  const [subTab, setSubTab] = useState<StandingsSubTab>('table');
   const [data, setData] = useState<LeagueStandingsResponse | null>(null);
+  const [leaders, setLeaders] = useState<LeagueLeadersResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [leadersLoading, setLeadersLoading] = useState(false);
 
   useEffect(() => {
     api
@@ -56,12 +61,23 @@ export function StandingsPage() {
 
   useEffect(() => {
     setLoading(true);
+    setLeaders(null);
     api
       .getLeagueStandings(leagueId)
       .then((res) => setData(res))
       .catch(() => setData(null))
       .finally(() => setLoading(false));
   }, [leagueId]);
+
+  useEffect(() => {
+    if (subTab === 'table' || leaders?.leagueId === leagueId) return;
+    setLeadersLoading(true);
+    api
+      .getLeagueLeaders(leagueId)
+      .then((res) => setLeaders(res))
+      .catch(() => setLeaders(null))
+      .finally(() => setLeadersLoading(false));
+  }, [subTab, leagueId, leaders?.leagueId]);
 
   const selectLeague = (id: string) => {
     setLeagueId(id);
@@ -114,7 +130,98 @@ export function StandingsPage() {
         })}
       </div>
 
-      {loading ? (
+      {/* Sub-pestañas: Posiciones | Goleadores | Asistencias */}
+      <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
+        {(
+          [
+            { id: 'table', label: 'Posiciones' },
+            { id: 'goals', label: 'Goleadores' },
+            { id: 'assists', label: 'Asistencias' },
+          ] as Array<{ id: StandingsSubTab; label: string }>
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setSubTab(t.id)}
+            className={`rounded-lg py-2 text-xs font-bold transition ${
+              subTab === t.id ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {subTab !== 'table' ? (
+        leadersLoading ? (
+          <div className="h-64 animate-pulse rounded-2xl bg-white/5" />
+        ) : !leaders ||
+          !leaders.available ||
+          (subTab === 'goals' ? leaders.goals : leaders.assists).length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-8 text-center text-sm text-slate-400">
+            No hay ranking de {subTab === 'goals' ? 'goleadores' : 'asistencias'} disponible para esta liga ahora.
+          </div>
+        ) : (
+          <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#111827]">
+            <div className="flex items-center gap-2 border-b border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-xs font-extrabold uppercase tracking-wider text-emerald-300">
+              <Award className="h-4 w-4" />
+              {subTab === 'goals' ? 'Máximos Goleadores' : 'Líderes en Asistencias'}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-white/5 text-[10px] font-bold uppercase text-slate-400">
+                    <th className="py-2 pl-3 pr-1 w-8">#</th>
+                    <th className="py-2 px-2">Jugador</th>
+                    <th className="py-2 px-2 text-center">PJ</th>
+                    <th className="py-2 pl-2 pr-3 text-center text-white">
+                      {subTab === 'goals' ? 'GOLES' : 'ASIST.'}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {(subTab === 'goals' ? leaders.goals : leaders.assists).map((row) => (
+                    <tr
+                      key={`${row.rank}-${row.playerName}`}
+                      className={`hover:bg-white/[0.03] ${
+                        row.rank <= 3 ? 'border-l-2 border-l-emerald-500' : 'border-l-2 border-l-transparent'
+                      }`}
+                    >
+                      <td className="py-2.5 pl-2.5 pr-1 font-extrabold tabular-nums text-slate-400">
+                        {row.rank === 1 ? '🥇' : row.rank === 2 ? '🥈' : row.rank === 3 ? '🥉' : row.rank}
+                      </td>
+                      <td className="py-2.5 px-2">
+                        <div className="flex items-center gap-2.5 min-w-[160px]">
+                          {row.teamLogo ? (
+                            <img
+                              src={row.teamLogo}
+                              alt={row.teamName}
+                              className="h-5 w-5 shrink-0 object-contain"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <span className="h-5 w-5 shrink-0 rounded bg-white/10" />
+                          )}
+                          <div className="min-w-0">
+                            <div className="truncate font-bold text-white">{row.playerName}</div>
+                            <div className="truncate text-[10px] text-slate-400">{row.teamName}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-2 text-center text-slate-300 tabular-nums">
+                        {row.matchesPlayed ?? '-'}
+                      </td>
+                      <td className="py-2.5 pl-2 pr-3 text-center font-extrabold text-emerald-300 tabular-nums text-sm">
+                        {row.value}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )
+      ) : loading ? (
         <div className="h-64 animate-pulse rounded-2xl bg-white/5" />
       ) : !data || !data.available || data.groups.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-8 text-center text-sm text-slate-400">

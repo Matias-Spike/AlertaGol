@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db/adapter';
-import { getLeagueStandings } from '../services/espnDetailsService';
+import { getLeagueLeaders, getLeagueStandings } from '../services/espnDetailsService';
 import { normalizeSearchText } from '../services/teamResolver';
 
 const router = Router();
@@ -41,6 +41,48 @@ router.get('/leagues', async (_req, res) => {
 router.get('/leagues/:leagueId/standings', async (req, res) => {
   const data = await getLeagueStandings(req.params.leagueId);
   res.json(data);
+});
+
+router.get('/leagues/:leagueId/leaders', async (req, res) => {
+  const data = await getLeagueLeaders(req.params.leagueId);
+  res.json(data);
+});
+
+router.get('/teams/:teamId', async (req, res) => {
+  const row = await db.queryOne<{
+    id: string;
+    name: string;
+    short_name: string;
+    badge_color: string | null;
+    logo_url: string | null;
+    league_id: string | null;
+    league_name: string | null;
+    region: string | null;
+  }>(
+    `SELECT t.id, t.name, t.short_name, t.badge_color, t.logo_url, t.league_id, l.name AS league_name, l.region
+     FROM teams t
+     LEFT JOIN leagues l ON l.id = t.league_id
+     WHERE t.id = $1`,
+    [req.params.teamId]
+  );
+
+  if (!row) {
+    res.status(404).json({ error: 'Equipo no encontrado.' });
+    return;
+  }
+
+  res.json({
+    team: {
+      id: row.id,
+      name: row.name,
+      shortName: row.short_name,
+      badgeColor: row.badge_color || '#10b981',
+      logoUrl: row.logo_url,
+      leagueId: row.league_id,
+      leagueName: row.league_name,
+      region: row.region,
+    },
+  });
 });
 
 router.get('/teams', async (req, res) => {

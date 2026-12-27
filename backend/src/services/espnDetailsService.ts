@@ -11,10 +11,16 @@ export interface StatRow {
 
 export interface LineupPlayer {
   name: string;
+  shortName: string;
   jersey: string;
   position: string;
+  formationPlace: number | null;
   subbedIn: boolean;
   subbedOut: boolean;
+  goals: number;
+  assists: number;
+  yellowCards: number;
+  redCards: number;
 }
 
 export interface TeamLineup {
@@ -33,14 +39,51 @@ export interface KeyEventItem {
   text: string;
 }
 
+export interface RecentFormMatch {
+  result: 'W' | 'D' | 'L';
+  score: string;
+  opponentName: string;
+  opponentAbbr: string;
+  isHome: boolean;
+  date: string;
+  leagueName: string;
+}
+
+export interface TeamRecentForm {
+  teamName: string;
+  matches: RecentFormMatch[];
+}
+
 export interface MatchSummaryResponse {
   available: boolean;
+  attendance: number | null;
   stats: StatRow[];
   lineups: {
     home: TeamLineup | null;
     away: TeamLineup | null;
   };
   keyEvents: KeyEventItem[];
+  recentForm: {
+    home: TeamRecentForm | null;
+    away: TeamRecentForm | null;
+  };
+}
+
+export interface LeagueLeaderItem {
+  rank: number;
+  playerName: string;
+  teamName: string;
+  teamLogo: string | null;
+  matchesPlayed: number | null;
+  value: number;
+}
+
+export interface LeagueLeadersResponse {
+  leagueId: string;
+  leagueName: string;
+  available: boolean;
+  goals: LeagueLeaderItem[];
+  assists: LeagueLeaderItem[];
 }
 
 export interface StandingEntry {
@@ -90,6 +133,7 @@ interface CacheEntry<T> {
 
 const summaryCache = new Map<string, CacheEntry<MatchSummaryResponse>>();
 const standingsCache = new Map<string, CacheEntry<LeagueStandingsResponse>>();
+const leadersCache = new Map<string, CacheEntry<LeagueLeadersResponse>>();
 
 function parseMinuteNumber(clock: string): number {
   const m = clock.match(/(\d+)/);
@@ -165,9 +209,11 @@ export async function getMatchSummary(
 ): Promise<MatchSummaryResponse> {
   const empty: MatchSummaryResponse = {
     available: false,
+    attendance: null,
     stats: [],
     lineups: { home: null, away: null },
     keyEvents: [],
+    recentForm: { home: null, away: null },
   };
 
   if (!matchId.startsWith('espn:')) return empty;
@@ -187,6 +233,20 @@ export async function getMatchSummary(
     if (!res.ok) return empty;
 
     const json = (await res.json()) as {
+      gameInfo?: {
+        attendance?: number;
+      };
+      lastFiveGames?: Array<{
+        team?: { displayName?: string };
+        events?: Array<{
+          gameResult?: string;
+          score?: string;
+          atVs?: string;
+          gameDate?: string;
+          leagueName?: string;
+          opponent?: { displayName?: string; abbreviation?: string };
+        }>;
+      }>;
       boxscore?: {
         teams?: Array<{
           homeAway?: 'home' | 'away';
@@ -201,10 +261,12 @@ export async function getMatchSummary(
         roster?: Array<{
           starter?: boolean;
           jersey?: string;
+          formationPlace?: string | number;
           subbedIn?: boolean;
           subbedOut?: boolean;
           position?: { abbreviation?: string; name?: string };
           athlete?: { displayName?: string; shortName?: string };
+          stats?: Array<{ name?: string; value?: number; displayValue?: string }>;
         }>;
       }>;
       keyEvents?: Array<{
@@ -248,16 +310,30 @@ export async function getMatchSummary(
       }
     }
 
-    // Alineaciones
+    // Alineaciones con stats por jugador y posición táctica
     const mapRoster = (r?: NonNullable<typeof json.rosters>[number]): TeamLineup | null => {
       if (!r || !Array.isArray(r.roster) || r.roster.length === 0) return null;
-      const toPlayer = (p: NonNullable<typeof r.roster>[number]): LineupPlayer => ({
-        name: p.athlete?.displayName || p.athlete?.shortName || 'Jugador',
-        jersey: p.jersey || '-',
-        position: p.position?.abbreviation || '',
-        subbedIn: Boolean(p.subbedIn),
-        subbedOut: Boolean(p.subbedOut),
-      });
+      const toPlayer = (p: NonNullable<typeof r.roster>[number]): LineupPlayer => {
+        const statVal = (name: string) => {
+          const found = p.stats?.find((s) => s.name === name);
+          return Math.max(0, Math.round(Number(found?.value ?? found?.displayValue ?? 0) || 0));
+        };
+        const fullName = p.athlete?.displayName || p.athlete?.shortName || 'Jugador';
+        const fp = p.formationPlace !== undefined ? Number(p.formationPlace) : NaN;
+        return {
+          name: fullName,
+          shortName: p.athlete?.shortName || fullName,
+          jersey: p.jersey || '-',
+          position: p.position?.abbreviation || '',
+          formationPlace: Number.isFinite(fp) && fp > 0 ? fp : null,
+          subbedIn: Boolean(p.subbedIn),
+          subbedOut: Boolean(p.subbedOut),
+          goals: statVal('totalGoals'),
+          assists: statVal('goalAssists'),
+          yellowCards: statVal('yellowCards'),
+          redCards: statVal('redCards'),
+        };
+      };
       return {
         teamName: r.team?.displayName || 'Equipo',
         formation: r.formation || null,
@@ -269,6 +345,38 @@ export async function getMatchSummary(
     const rosterArr = json.rosters || [];
     const homeRoster = mapRoster(rosterArr.find((r) => r.homeAway === 'home') || rosterArr[0]);
     const awayRoster = mapRoster(rosterArr.find((r) => r.homeAway === 'away') || rosterArr[1]);
+
+    // Racha reciente (últimos 5 partidos)
+    const mapForm = (f?: NonNullable<typeof json.lastFiveGames>[number]): TeamRecentForm | null => {
+      if (!f || !Array.isArray(f.events) || f.events.length === 0) return null;
+      const matches: RecentFormMatch[] = f.events
+        .slice(0, 5)
+        .map((e) => {
+          const resRaw = (e.gameResult || '').toUpperCase();
+          const result: 'W' | 'D' | 'L' = resRaw === 'W' ? 'W' : resRaw === 'L' ? 'L' : 'D';
+          return {
+            result,
+            score: e.score || '-',
+            opponentName: e.opponent?.displayName || 'Rival',
+            opponentAbbr: e.opponent?.abbreviation || '',
+            isHome: e.atVs !== '@',
+            date: e.gameDate || '',
+            leagueName: e.leagueName || '',
+          };
+        })
+        .reverse(); // Más reciente primero
+      return {
+        teamName: f.team?.displayName || 'Equipo',
+        matches,
+      };
+    };
+    const formArr = json.lastFiveGames || [];
+    const homeForm = mapForm(formArr[0]);
+    const awayForm = mapForm(formArr[1]);
+    const attendance =
+      typeof json.gameInfo?.attendance === 'number' && json.gameInfo.attendance > 0
+        ? json.gameInfo.attendance
+        : null;
 
     // Incidencias extendidas (amarillas, cambios, goles, VAR)
     const keyEvents: KeyEventItem[] = (json.keyEvents || [])
@@ -290,10 +398,17 @@ export async function getMatchSummary(
       .sort((a, b) => b.minute - a.minute);
 
     const result: MatchSummaryResponse = {
-      available: stats.length > 0 || Boolean(homeRoster) || Boolean(awayRoster) || keyEvents.length > 0,
+      available:
+        stats.length > 0 ||
+        Boolean(homeRoster) ||
+        Boolean(awayRoster) ||
+        keyEvents.length > 0 ||
+        Boolean(homeForm || awayForm),
+      attendance,
       stats,
       lineups: { home: homeRoster, away: awayRoster },
       keyEvents,
+      recentForm: { home: homeForm, away: awayForm },
     };
 
     summaryCache.set(matchId, {
@@ -396,5 +511,87 @@ export async function getLeagueStandings(leagueId: string): Promise<LeagueStandi
   } catch (err) {
     console.warn(`[ESPN Standings] Error para ${leagueId}:`, (err as Error).message);
     return { leagueId, leagueName: league.name, available: false, groups: [] };
+  }
+}
+
+export async function getLeagueLeaders(leagueId: string): Promise<LeagueLeadersResponse> {
+  const league = LEAGUES_CATALOG.find((l) => l.id === leagueId);
+  if (!league) {
+    return { leagueId, leagueName: leagueId, available: false, goals: [], assists: [] };
+  }
+
+  const cached = leadersCache.get(leagueId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
+  }
+
+  const empty: LeagueLeadersResponse = {
+    leagueId,
+    leagueName: league.name,
+    available: false,
+    goals: [],
+    assists: [],
+  };
+
+  try {
+    const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${league.espnSlug}/statistics`;
+    const res = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return empty;
+
+    const json = (await res.json()) as {
+      stats?: Array<{
+        name?: string;
+        leaders?: Array<{
+          value?: number;
+          displayValue?: string;
+          team?: { displayName?: string; logos?: Array<{ href?: string }> };
+          athlete?: {
+            displayName?: string;
+            team?: { displayName?: string; logos?: Array<{ href?: string }> };
+          };
+        }>;
+      }>;
+    };
+
+    const mapCategory = (catName: string): LeagueLeaderItem[] => {
+      const cat = json.stats?.find((s) => s.name === catName);
+      if (!cat || !Array.isArray(cat.leaders)) return [];
+      return cat.leaders.slice(0, 20).map((item, idx) => {
+        const matchesMatch = (item.displayValue || '').match(/Matches:\s*(\d+)/i);
+        return {
+          rank: idx + 1,
+          playerName: item.athlete?.displayName || 'Jugador',
+          teamName: item.athlete?.team?.displayName || item.team?.displayName || '',
+          teamLogo:
+            item.athlete?.team?.logos?.[0]?.href || item.team?.logos?.[0]?.href || null,
+          matchesPlayed: matchesMatch ? Number(matchesMatch[1]) : null,
+          value: Math.round(Number(item.value ?? 0)),
+        };
+      });
+    };
+
+    const goals = mapCategory('goalsLeaders');
+    const assists = mapCategory('assistsLeaders');
+
+    const result: LeagueLeadersResponse = {
+      leagueId,
+      leagueName: league.name,
+      available: goals.length > 0 || assists.length > 0,
+      goals,
+      assists,
+    };
+
+    leadersCache.set(leagueId, {
+      value: result,
+      expiresAt: Date.now() + 20 * 60 * 1000,
+    });
+
+    return result;
+  } catch (err) {
+    console.warn(`[ESPN Leaders] Error para ${leagueId}:`, (err as Error).message);
+    return empty;
   }
 }

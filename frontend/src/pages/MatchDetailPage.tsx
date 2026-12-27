@@ -4,6 +4,7 @@ import {
   BarChart3,
   Clock,
   ExternalLink,
+  History,
   MapPin,
   Share2,
   ShieldCheck,
@@ -21,12 +22,14 @@ import {
   MatchItem,
   MatchSummaryResponse,
   TeamLineup,
+  TeamRecentForm,
 } from '../api/client';
 import { formatKickoff, TeamBadge } from '../components/MatchCard';
+import { TacticalPitch } from '../components/TacticalPitch';
 import { useAuth } from '../context/AuthContext';
 import { useLive } from '../context/LiveContext';
 
-type DetailTab = 'timeline' | 'stats' | 'lineups';
+type DetailTab = 'timeline' | 'stats' | 'lineups' | 'form';
 
 const EVENT_META: Record<
   MatchEventType,
@@ -80,6 +83,85 @@ const KEY_EVENT_ICON: Record<KeyEventItem['type'], string> = {
   OTRO: '•',
 };
 
+function PlayerBadges({ p }: { p: TeamLineup['starters'][number] }) {
+  return (
+    <span className="inline-flex items-center gap-1 shrink-0 text-[10px]">
+      {p.goals > 0 && (
+        <span className="rounded bg-emerald-500/20 px-1 py-0.5 font-bold text-emerald-300">
+          ⚽{p.goals > 1 ? p.goals : ''}
+        </span>
+      )}
+      {p.assists > 0 && (
+        <span className="rounded bg-sky-500/20 px-1 py-0.5 font-bold text-sky-300">
+          👟{p.assists > 1 ? p.assists : ''}
+        </span>
+      )}
+      {p.yellowCards > 0 && <span title="Amarilla">🟨</span>}
+      {p.redCards > 0 && <span title="Roja">🟥</span>}
+    </span>
+  );
+}
+
+function RecentFormCard({ form, accent }: { form: TeamRecentForm; accent: string }) {
+  const dotClass = (r: 'W' | 'D' | 'L') =>
+    r === 'W'
+      ? 'bg-emerald-500 text-slate-950'
+      : r === 'L'
+      ? 'bg-rose-500 text-white'
+      : 'bg-amber-400 text-slate-950';
+  const label = (r: 'W' | 'D' | 'L') => (r === 'W' ? 'G' : r === 'L' ? 'P' : 'E');
+
+  return (
+    <section className="rounded-2xl border border-white/10 bg-[#111827] p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2 border-b border-white/5 pb-2.5">
+        <h3 className={`text-sm font-extrabold truncate ${accent}`}>{form.teamName}</h3>
+        <div className="flex items-center gap-1 shrink-0">
+          {form.matches.map((m, idx) => (
+            <span
+              key={idx}
+              className={`flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-extrabold ${dotClass(m.result)}`}
+            >
+              {label(m.result)}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="divide-y divide-white/5">
+        {form.matches.map((m, idx) => (
+          <div key={idx} className="flex items-center justify-between gap-2 py-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[10px] font-extrabold ${dotClass(m.result)}`}
+              >
+                {label(m.result)}
+              </span>
+              <div className="min-w-0">
+                <div className="truncate font-semibold text-white">
+                  {m.isHome ? 'vs ' : '@ '}
+                  {m.opponentName}
+                </div>
+                <div className="truncate text-[10px] text-slate-400">
+                  {m.date
+                    ? new Date(m.date).toLocaleDateString('es-PE', {
+                        day: '2-digit',
+                        month: 'short',
+                      })
+                    : ''}
+                  {m.leagueName ? ` • ${m.leagueName}` : ''}
+                </div>
+              </div>
+            </div>
+            <span className="shrink-0 rounded-lg bg-white/5 px-2 py-0.5 font-extrabold text-white tabular-nums">
+              {m.score}
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function LineupCard({ lineup }: { lineup: TeamLineup }) {
   return (
     <div className="rounded-2xl border border-white/10 bg-[#111827] p-4 space-y-3">
@@ -98,11 +180,12 @@ function LineupCard({ lineup }: { lineup: TeamLineup }) {
         </div>
         <div className="divide-y divide-white/5">
           {lineup.starters.map((p) => (
-            <div key={`${p.jersey}-${p.name}`} className="flex items-center justify-between py-1.5 text-xs">
+            <div key={`${p.jersey}-${p.name}`} className="flex items-center justify-between gap-2 py-1.5 text-xs">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-6 text-center font-bold text-slate-400 tabular-nums">{p.jersey}</span>
                 <span className="truncate font-semibold text-white">{p.name}</span>
                 {p.subbedOut && <span className="text-[10px] text-rose-400">↓</span>}
+                <PlayerBadges p={p} />
               </div>
               <span className="shrink-0 rounded bg-white/5 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">
                 {p.position}
@@ -119,13 +202,14 @@ function LineupCard({ lineup }: { lineup: TeamLineup }) {
           </div>
           <div className="divide-y divide-white/5">
             {lineup.bench.map((p) => (
-              <div key={`${p.jersey}-${p.name}`} className="flex items-center justify-between py-1.5 text-xs">
+              <div key={`${p.jersey}-${p.name}`} className="flex items-center justify-between gap-2 py-1.5 text-xs">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="w-6 text-center font-semibold text-slate-500 tabular-nums">
                     {p.jersey}
                   </span>
                   <span className="truncate text-slate-300">{p.name}</span>
                   {p.subbedIn && <span className="text-[10px] text-emerald-400">↑</span>}
+                  <PlayerBadges p={p} />
                 </div>
                 <span className="shrink-0 text-[10px] text-slate-500">{p.position}</span>
               </div>
@@ -225,6 +309,13 @@ export function MatchDetailPage() {
   const liveLabel = match.displayClock || (match.minute ? `${match.minute}'` : 'EN VIVO');
   const hasStats = Boolean(summary?.stats.length);
   const hasLineups = Boolean(summary?.lineups.home || summary?.lineups.away);
+  const hasRecentForm = Boolean(summary?.recentForm?.home || summary?.recentForm?.away);
+  const homeGoals = events
+    .filter((e) => e.type === 'GOL' && e.teamSide === 'HOME')
+    .sort((a, b) => (a.minute ?? 0) - (b.minute ?? 0));
+  const awayGoals = events
+    .filter((e) => e.type === 'GOL' && e.teamSide === 'AWAY')
+    .sort((a, b) => (a.minute ?? 0) - (b.minute ?? 0));
 
   return (
     <div className="space-y-4">
@@ -293,7 +384,10 @@ export function MatchDetailPage() {
         </div>
 
         <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-          <div className="flex flex-col items-center text-center gap-2">
+          <Link
+            to={`/team/${match.homeTeam.id}`}
+            className="flex flex-col items-center text-center gap-2 rounded-2xl p-1 transition hover:bg-white/5"
+          >
             <TeamBadge
               name={match.homeTeam.name}
               shortName={match.homeTeam.shortName}
@@ -301,7 +395,7 @@ export function MatchDetailPage() {
               logoUrl={match.homeTeam.logoUrl}
             />
             <span className="text-sm font-bold text-white leading-tight">{match.homeTeam.name}</span>
-          </div>
+          </Link>
 
           <div className="flex flex-col items-center gap-1.5">
             {match.status === 'POSTPONED' ? (
@@ -348,7 +442,10 @@ export function MatchDetailPage() {
             )}
           </div>
 
-          <div className="flex flex-col items-center text-center gap-2">
+          <Link
+            to={`/team/${match.awayTeam.id}`}
+            className="flex flex-col items-center text-center gap-2 rounded-2xl p-1 transition hover:bg-white/5"
+          >
             <TeamBadge
               name={match.awayTeam.name}
               shortName={match.awayTeam.shortName}
@@ -356,23 +453,54 @@ export function MatchDetailPage() {
               logoUrl={match.awayTeam.logoUrl}
             />
             <span className="text-sm font-bold text-white leading-tight">{match.awayTeam.name}</span>
-          </div>
+          </Link>
         </div>
 
-        {match.venue && (
-          <div className="mt-4 flex items-center justify-center gap-1.5 border-t border-white/5 pt-3 text-xs text-slate-400">
-            <MapPin className="h-3.5 w-3.5 text-emerald-400/80" />
-            <span>{match.venue}</span>
+        {(homeGoals.length > 0 || awayGoals.length > 0) && (
+          <div className="mt-3 grid grid-cols-2 gap-3 border-t border-white/5 pt-2.5 text-[11px] text-slate-300">
+            <div className="space-y-0.5 text-left">
+              {homeGoals.map((g) => (
+                <div key={g.id} className="truncate">
+                  ⚽ {g.playerName || 'Gol'}{' '}
+                  {g.minute ? <span className="font-bold text-emerald-300">{g.minute}'</span> : null}
+                </div>
+              ))}
+            </div>
+            <div className="space-y-0.5 text-right">
+              {awayGoals.map((g) => (
+                <div key={g.id} className="truncate">
+                  {g.minute ? <span className="font-bold text-emerald-300">{g.minute}' </span> : null}
+                  {g.playerName || 'Gol'} ⚽
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {(match.venue || summary?.attendance) && (
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-white/5 pt-3 text-xs text-slate-400">
+            {match.venue && (
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5 text-emerald-400/80" />
+                {match.venue}
+              </span>
+            )}
+            {summary?.attendance && (
+              <span className="inline-flex items-center gap-1 text-slate-300">
+                <Users className="h-3.5 w-3.5 text-emerald-400/80" />
+                {summary.attendance.toLocaleString('es-PE')} esp.
+              </span>
+            )}
           </div>
         )}
       </section>
 
-      {/* 3 Pestañas: Minuto a minuto | Estadísticas | Alineaciones */}
-      <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
+      {/* 4 Pestañas: Resumen | Stats | XI | Racha */}
+      <div className="grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
         <button
           type="button"
           onClick={() => setTab('timeline')}
-          className={`inline-flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-bold transition ${
+          className={`inline-flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-bold transition ${
             tab === 'timeline' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:text-white'
           }`}
         >
@@ -381,7 +509,7 @@ export function MatchDetailPage() {
         <button
           type="button"
           onClick={() => setTab('stats')}
-          className={`inline-flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-bold transition ${
+          className={`inline-flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-bold transition ${
             tab === 'stats' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:text-white'
           }`}
         >
@@ -390,11 +518,20 @@ export function MatchDetailPage() {
         <button
           type="button"
           onClick={() => setTab('lineups')}
-          className={`inline-flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-bold transition ${
+          className={`inline-flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-bold transition ${
             tab === 'lineups' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:text-white'
           }`}
         >
           <Users className="h-3.5 w-3.5" /> XI
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('form')}
+          className={`inline-flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-bold transition ${
+            tab === 'form' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300 hover:text-white'
+          }`}
+        >
+          <History className="h-3.5 w-3.5" /> Racha
         </button>
       </div>
 
@@ -596,8 +733,35 @@ export function MatchDetailPage() {
             </div>
           ) : (
             <>
+              <TacticalPitch
+                home={summary?.lineups.home ?? null}
+                away={summary?.lineups.away ?? null}
+                homeColor={match.homeTeam.badgeColor}
+                awayColor={match.awayTeam.badgeColor}
+              />
               {summary?.lineups.home && <LineupCard lineup={summary.lineups.home} />}
               {summary?.lineups.away && <LineupCard lineup={summary.lineups.away} />}
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === 'form' && (
+        <div className="space-y-3">
+          {summaryLoading ? (
+            <div className="h-56 animate-pulse rounded-2xl bg-white/5" />
+          ) : !hasRecentForm ? (
+            <div className="rounded-2xl border border-white/10 bg-[#111827] p-8 text-center text-xs text-slate-400">
+              La racha reciente de los últimos 5 partidos aún no está disponible para este encuentro.
+            </div>
+          ) : (
+            <>
+              {summary?.recentForm.home && (
+                <RecentFormCard form={summary.recentForm.home} accent="text-emerald-300" />
+              )}
+              {summary?.recentForm.away && (
+                <RecentFormCard form={summary.recentForm.away} accent="text-sky-300" />
+              )}
             </>
           )}
         </div>

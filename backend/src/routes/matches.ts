@@ -131,6 +131,7 @@ router.get('/', optionalAuth, async (req, res) => {
   const tab = typeof req.query.tab === 'string' ? req.query.tab : 'all';
   const region = typeof req.query.region === 'string' ? req.query.region : '';
   const leagueId = typeof req.query.leagueId === 'string' ? req.query.leagueId : '';
+  const teamId = typeof req.query.teamId === 'string' ? req.query.teamId.trim() : '';
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
 
   const conditions: string[] = [];
@@ -153,6 +154,13 @@ router.get('/', optionalAuth, async (req, res) => {
   if (leagueId) {
     params.push(leagueId);
     conditions.push(`m.league_id = $${params.length}`);
+  }
+  if (teamId) {
+    params.push(teamId);
+    const p1 = params.length;
+    params.push(teamId);
+    const p2 = params.length;
+    conditions.push(`(m.home_team_id = $${p1} OR m.away_team_id = $${p2})`);
   }
 
   const orderClause =

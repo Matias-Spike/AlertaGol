@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { getStoredToken } from '../api/client';
+import { playGoalChime } from '../utils/goalSound';
 import { useAuth } from './AuthContext';
 
 export interface LiveToast {
@@ -15,14 +16,20 @@ interface LiveContextValue {
   liveVersion: number;
   lastUpdatedMatchId: string | null;
   toast: LiveToast | null;
+  soundEnabled: boolean;
+  toggleSound: () => void;
   dismissToast: () => void;
 }
+
+const SOUND_KEY = 'alertagol_sound';
 
 const LiveContext = createContext<LiveContextValue>({
   connected: false,
   liveVersion: 0,
   lastUpdatedMatchId: null,
   toast: null,
+  soundEnabled: false,
+  toggleSound: () => {},
   dismissToast: () => {},
 });
 
@@ -32,7 +39,32 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   const [liveVersion, setLiveVersion] = useState(0);
   const [lastUpdatedMatchId, setLastUpdatedMatchId] = useState<string | null>(null);
   const [toast, setToast] = useState<LiveToast | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SOUND_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const soundEnabledRef = useRef(soundEnabled);
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  const toggleSound = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SOUND_KEY, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      if (next) playGoalChime();
+      return next;
+    });
+  }, []);
 
   const dismissToast = () => setToast(null);
 
@@ -81,6 +113,9 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
           matchId: data.matchId,
           eventType: data.eventType,
         });
+        if (soundEnabledRef.current) {
+          playGoalChime();
+        }
         if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
         toastTimerRef.current = window.setTimeout(() => setToast(null), 6500);
       } catch {
@@ -95,7 +130,9 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   }, [user?.id, setUnreadCount]);
 
   return (
-    <LiveContext.Provider value={{ connected, liveVersion, lastUpdatedMatchId, toast, dismissToast }}>
+    <LiveContext.Provider
+      value={{ connected, liveVersion, lastUpdatedMatchId, toast, soundEnabled, toggleSound, dismissToast }}
+    >
       {children}
     </LiveContext.Provider>
   );

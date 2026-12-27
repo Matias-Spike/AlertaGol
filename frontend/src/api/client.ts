@@ -142,10 +142,16 @@ export interface StatRow {
 
 export interface LineupPlayer {
   name: string;
+  shortName: string;
   jersey: string;
   position: string;
+  formationPlace: number | null;
   subbedIn: boolean;
   subbedOut: boolean;
+  goals: number;
+  assists: number;
+  yellowCards: number;
+  redCards: number;
 }
 
 export interface TeamLineup {
@@ -164,14 +170,51 @@ export interface KeyEventItem {
   text: string;
 }
 
+export interface RecentFormMatch {
+  result: 'W' | 'D' | 'L';
+  score: string;
+  opponentName: string;
+  opponentAbbr: string;
+  isHome: boolean;
+  date: string;
+  leagueName: string;
+}
+
+export interface TeamRecentForm {
+  teamName: string;
+  matches: RecentFormMatch[];
+}
+
 export interface MatchSummaryResponse {
   available: boolean;
+  attendance: number | null;
   stats: StatRow[];
   lineups: {
     home: TeamLineup | null;
     away: TeamLineup | null;
   };
   keyEvents: KeyEventItem[];
+  recentForm: {
+    home: TeamRecentForm | null;
+    away: TeamRecentForm | null;
+  };
+}
+
+export interface LeagueLeaderItem {
+  rank: number;
+  playerName: string;
+  teamName: string;
+  teamLogo: string | null;
+  matchesPlayed: number | null;
+  value: number;
+}
+
+export interface LeagueLeadersResponse {
+  leagueId: string;
+  leagueName: string;
+  available: boolean;
+  goals: LeagueLeaderItem[];
+  assists: LeagueLeaderItem[];
 }
 
 export interface StandingEntry {
@@ -322,6 +365,9 @@ export const api = {
   getLeagues: () => request<{ leagues: League[] }>('/api/leagues'),
   getLeagueStandings: (leagueId: string) =>
     request<LeagueStandingsResponse>(`/api/leagues/${leagueId}/standings`),
+  getLeagueLeaders: (leagueId: string) =>
+    request<LeagueLeadersResponse>(`/api/leagues/${leagueId}/leaders`),
+  getTeam: (teamId: string) => request<{ team: Team }>(`/api/teams/${teamId}`),
   getTeams: (q?: string, leagueId?: string) => {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
@@ -331,11 +377,14 @@ export const api = {
   },
 
   // Matches
-  getMatches: (params: { tab?: string; region?: string; leagueId?: string; q?: string } = {}) => {
+  getMatches: (
+    params: { tab?: string; region?: string; leagueId?: string; teamId?: string; q?: string } = {}
+  ) => {
     const sp = new URLSearchParams();
     if (params.tab) sp.set('tab', params.tab);
     if (params.region) sp.set('region', params.region);
     if (params.leagueId) sp.set('leagueId', params.leagueId);
+    if (params.teamId) sp.set('teamId', params.teamId);
     if (params.q) sp.set('q', params.q);
     const qs = sp.toString();
     return request<{ matches: MatchItem[] }>(`/api/matches${qs ? `?${qs}` : ''}`);

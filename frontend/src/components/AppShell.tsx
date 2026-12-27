@@ -1,14 +1,16 @@
-import React from 'react';
-import { Bell, CalendarClock, Flame, Radio, Star, Table2, User, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Bell, CalendarClock, Flame, Radio, Search, Star, Table2, User, Volume2, VolumeX, X } from 'lucide-react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLive } from '../context/LiveContext';
+import { GlobalSearchModal } from './GlobalSearchModal';
 import { OnboardingModal } from './OnboardingModal';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, unreadCount } = useAuth();
-  const { connected, toast, dismissToast } = useLive();
+  const { connected, toast, dismissToast, soundEnabled, toggleSound } = useLive();
   const navigate = useNavigate();
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const navItems = [
     { to: '/', label: 'En Vivo', icon: Flame },
@@ -42,6 +44,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
 
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-200 transition hover:bg-white/10"
+              title="Buscar equipo, partido o liga"
+              aria-label="Buscar equipo, partido o liga"
+            >
+              <Search className="h-4 w-4 text-emerald-400" />
+            </button>
+            <button
+              type="button"
+              onClick={toggleSound}
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition ${
+                soundEnabled
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                  : 'border-white/10 bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white'
+              }`}
+              title={soundEnabled ? 'Sonido de gol activado' : 'Activar sonido de gol'}
+              aria-label={soundEnabled ? 'Sonido de gol activado' : 'Activar sonido de gol'}
+            >
+              {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </button>
             <Link
               to="/standings"
               className="flex h-9 items-center gap-1 rounded-xl border border-white/10 bg-white/5 px-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10"
@@ -112,6 +136,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Navegación inferior fija (Mobile-First) */}
       <OnboardingModal />
+      <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#0b101d]/95 backdrop-blur-xl safe-bottom">
         <div className="mx-auto grid max-w-2xl grid-cols-4 px-2 pt-2">
           {navItems.map((item) => {
