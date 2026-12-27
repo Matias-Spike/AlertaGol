@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
+  CalendarPlus,
+  ChevronDown,
   Clock,
   ExternalLink,
   History,
@@ -28,6 +30,12 @@ import { formatKickoff, TeamBadge } from '../components/MatchCard';
 import { TacticalPitch } from '../components/TacticalPitch';
 import { useAuth } from '../context/AuthContext';
 import { useLive } from '../context/LiveContext';
+import {
+  buildGoogleCalendarUrl,
+  buildYoutubeHighlightsUrl,
+  extractTvDialsPe,
+  resolveBroadcastPlatforms,
+} from '../utils/broadcastDirectory';
 
 type DetailTab = 'timeline' | 'stats' | 'lineups' | 'form';
 
@@ -233,6 +241,7 @@ export function MatchDetailPage() {
   const [summary, setSummary] = useState<MatchSummaryResponse | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [shareMsg, setShareMsg] = useState('');
+  const [showDials, setShowDials] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -535,27 +544,36 @@ export function MatchDetailPage() {
         </button>
       </div>
 
-      {tab === 'timeline' && (
+      {tab === 'timeline' && (() => {
+        const platforms = resolveBroadcastPlatforms(match.broadcast.channelPe);
+        const tvDials = extractTvDialsPe(platforms);
+        const isOnAir = match.status === 'LIVE' || match.status === 'HALFTIME';
+
+        return (
         <>
-          {/* Sección legal: Dónde verlo en Perú */}
-          <section className="rounded-2xl border border-emerald-500/25 bg-[#0e1920] p-4">
+          {/* Sección legal interactiva: Dónde verlo en Perú */}
+          <section className="rounded-2xl border border-emerald-500/25 bg-[#0e1920] p-4 space-y-3">
             <div className="flex items-start gap-3 min-w-0">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
                 <Tv className="h-5 w-5" />
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <h2 className="text-sm font-bold text-white">Dónde verlo en Perú</h2>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                    <ShieldCheck className="h-3 w-3" /> Oficial
-                  </span>
+                  {isOnAir ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-300 border border-rose-500/30">
+                      <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
+                      En emisión
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                      <ShieldCheck className="h-3 w-3" /> Oficial
+                    </span>
+                  )}
                 </div>
-                <p className="mt-1 text-base font-extrabold text-emerald-200">
+                <p className="mt-1 text-sm font-extrabold text-emerald-200">
                   {match.broadcast.channelPe}
                 </p>
-                {match.broadcast.notes && (
-                  <p className="mt-0.5 text-[11px] text-slate-400">{match.broadcast.notes}</p>
-                )}
               </div>
             </div>
 
@@ -564,12 +582,108 @@ export function MatchDetailPage() {
                 href={match.broadcast.officialStreamUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-rose-600/90 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-rose-500"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-rose-600/90 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-rose-500"
               >
                 <Youtube className="h-4 w-4" />
                 {match.broadcast.officialStreamLabel || 'Ver transmisión o resumen oficial'}
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
+            )}
+
+            {/* Botones directos a plataformas y señales oficiales (abren la app si está instalada) */}
+            {platforms.length > 0 && (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {platforms.map((p) => (
+                  <a
+                    key={p.id}
+                    href={p.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition ${
+                      p.free
+                        ? 'border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25'
+                        : 'border-white/10 bg-white/[0.04] hover:border-emerald-400/40 hover:bg-white/[0.08]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold text-white">{p.name}</div>
+                      <div
+                        className={`text-[10px] font-semibold ${
+                          p.free ? 'text-emerald-300' : 'text-slate-400'
+                        }`}
+                      >
+                        {p.tag}
+                      </div>
+                    </div>
+                    <ExternalLink
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        p.free ? 'text-emerald-300' : 'text-slate-400'
+                      }`}
+                    />
+                  </a>
+                ))}
+              </div>
+            )}
+
+            {/* Acción inteligente según el estado del partido */}
+            {match.status === 'FINISHED' && (
+              <a
+                href={buildYoutubeHighlightsUrl(
+                  match.homeTeam.name,
+                  match.awayTeam.name,
+                  match.league.name
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/35 bg-rose-500/15 px-4 py-2.5 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25"
+              >
+                <Youtube className="h-4 w-4 text-rose-400" />
+                Ver resumen y goles en YouTube
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            )}
+
+            {match.status === 'SCHEDULED' && (
+              <a
+                href={buildGoogleCalendarUrl(match)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-sky-500/35 bg-sky-500/10 px-4 py-2.5 text-xs font-bold text-sky-200 transition hover:bg-sky-500/20"
+              >
+                <CalendarPlus className="h-4 w-4 text-sky-300" />
+                Agendar en Google Calendar
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            )}
+
+            {/* Guía desplegable de números de canal en Perú */}
+            {(tvDials.length > 0 || match.broadcast.notes) && (
+              <div className="border-t border-white/10 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowDials((v) => !v)}
+                  className="flex w-full items-center justify-between gap-2 text-[11px] font-semibold text-slate-300 hover:text-white"
+                >
+                  <span>📺 Guía de canales en TV por cable / abierta (Perú)</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                      showDials ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {showDials && (
+                  <div className="mt-2 space-y-1 rounded-xl bg-black/25 p-2.5 text-[11px] text-slate-300">
+                    {tvDials.map((dial) => (
+                      <div key={dial} className="leading-snug">
+                        • {dial}
+                      </div>
+                    ))}
+                    {match.broadcast.notes && (
+                      <p className="pt-1 text-[10px] text-slate-400">{match.broadcast.notes}</p>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
           </section>
 
@@ -670,7 +784,8 @@ export function MatchDetailPage() {
             </section>
           )}
         </>
-      )}
+        );
+      })()}
 
       {tab === 'stats' && (
         <section className="rounded-2xl border border-white/10 bg-[#111827] p-4 space-y-4">
